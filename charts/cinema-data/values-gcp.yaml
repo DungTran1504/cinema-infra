@@ -1,0 +1,7 @@
+postgres:
+  storage: 10Gi
+  backup:
+    enabled: true
+    destinationPath: s3://cinema-pg-backup/cinema-pg
+    # ACCOUNT_ID: mã tài khoản Cloudflare (trang R2) — xem gcp/CLOUDFLARE.md mục 4.
+    endpointURL: https://ACCOUNT_ID.r2.cloudflarestorage.com

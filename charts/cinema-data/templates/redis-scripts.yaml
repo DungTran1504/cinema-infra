@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: redis-scripts
+data:
+  redis-start.sh: |-
+{{ .Files.Get "files/redis-start.sh" | indent 4 }}
+  sentinel-start.sh: |-
+{{ .Files.Get "files/sentinel-start.sh" | indent 4 }}

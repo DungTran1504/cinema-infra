@@ -1,0 +1,11 @@
+# kube-state-metrics: trạng thái đối tượng k8s (pod khởi động lại, số bản HPA, Deployment…).
+podAnnotations:
+  prometheus.io/scrape: "true"
+  prometheus.io/port: "8080"
+  prometheus.io/path: /metrics
+resources:
+  requests:
+    cpu: 20m
+    memory: 64Mi
+  limits:
+    memory: 128Mi

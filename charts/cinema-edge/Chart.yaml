@@ -1,0 +1,5 @@
+apiVersion: v2
+name: cinema-edge
+description: cloudflared (Cloudflare Tunnel) — cổng vào duy nhất từ internet, không mở cổng nào trên VM.
+type: application
+version: 0.1.0

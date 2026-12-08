@@ -1,0 +1,13 @@
+{{- if .Values.postgres.backup.enabled }}
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: cinema-pg-daily
+spec:
+  # 19:00 UTC = 02:00 giờ Việt Nam.
+  schedule: {{ .Values.postgres.backup.schedule | quote }}
+  backupOwnerReference: self
+  method: barmanObjectStore
+  cluster:
+    name: cinema-pg
+{{- end }}

@@ -1,0 +1,70 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: cinema-pg
+spec:
+  instances: {{ .Values.postgres.instances }}
+  # Alloy thu metric postgres (cổng 9187 của CNPG) qua cùng luật annotation với các pod khác.
+  inheritedMetadata:
+    annotations:
+      prometheus.io/scrape: "true"
+      prometheus.io/port: "9187"
+      prometheus.io/path: /metrics
+  imageName: {{ .Values.postgres.image }}
+  # Giao dịch chỉ xác nhận khi đã có ở ≥1 bản phụ (spec §12).
+  postgresql:
+    synchronous:
+      method: any
+      number: 1
+    parameters:
+      shared_buffers: {{ .Values.postgres.sharedBuffers | quote }}
+      max_connections: {{ .Values.postgres.maxConnections | quote }}
+  bootstrap:
+    initdb:
+      database: cinema
+      owner: cinema_owner
+      secret:
+        name: pg-owner
+      postInitApplicationSQLRefs:
+        configMapRefs:
+          - name: pg-init
+            key: init.sql
+  managed:
+    roles:
+      {{- range $role := list "core_app" "booking_app" "booking_jobs" "paymock_app" }}
+      - name: {{ $role }}
+        ensure: present
+        login: true
+        {{- if eq $role "booking_jobs" }}
+        bypassrls: true
+        {{- end }}
+        passwordSecret:
+          name: pg-{{ $role | replace "_" "-" }}
+      {{- end }}
+  affinity:
+    enablePodAntiAffinity: true
+    topologyKey: kubernetes.io/hostname
+  resources:
+    {{- toYaml .Values.postgres.resources | nindent 4 }}
+  storage:
+    size: {{ .Values.postgres.storage }}
+  {{- with .Values.postgres.backup }}
+  {{- if .enabled }}
+  backup:
+    retentionPolicy: {{ .retention | quote }}
+    barmanObjectStore:
+      destinationPath: {{ required "postgres.backup.destinationPath" .destinationPath }}
+      endpointURL: {{ required "postgres.backup.endpointURL" .endpointURL }}
+      s3Credentials:
+        accessKeyId:
+          name: {{ .secret }}
+          key: ACCESS_KEY_ID
+        secretAccessKey:
+          name: {{ .secret }}
+          key: ACCESS_SECRET_KEY
+      wal:
+        compression: gzip
+      data:
+        compression: gzip
+  {{- end }}
+  {{- end }}

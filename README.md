@@ -1,0 +1,45 @@
+# cinema-infra
+
+Dựng cụm k3d và hạ tầng dữ liệu (CNPG + Redis Sentinel) bằng Helm; tạo Secret trong cụm.
+Chart của từng ứng dụng nằm trong repo ứng dụng (`cinema-be/deploy/`). Thiết kế: spec §12–13.
+
+## Yêu cầu máy
+
+- Docker Desktop ≥ 12 GB RAM (tắt bớt container khác khi chạy k3d).
+- `scripts/check-tools.sh` phải qua: docker, k3d, kubectl, helm (đúng bản ghim), k6, actionlint, jq, openssl.
+- Phiên bản ghim: `VERSIONS.md` / `versions.env`.
+
+## Dựng k3d
+
+```bash
+scripts/k3d-up.sh        # cụm cinema 3 server, Traefik ở localhost:8088, metrics-server sẵn
+scripts/infra-up.sh      # operator CNPG + Secret + chart cinema-data (Postgres 3 bản, Redis Sentinel)
+scripts/verify-postgres.sh
+scripts/verify-redis.sh
+```
+
+Sau đó deploy 4 service từ `cinema-be`: `deploy/dev-deploy.sh` (image local) hoặc qua CI.
+
+Tên miền: `<slug>.cinema.localhost:8088`, `admin.cinema.localhost:8088`, `pay.cinema.localhost:8088`.
+
+## Bí mật
+
+- Không nằm trong git, không nằm trong GitHub. Giá trị gốc ở `secrets/k3d.env` (chép từ `secrets/k3d.env.example`, quyền 600).
+- `scripts/apply-secrets.sh secrets/k3d.env` tạo/cập nhật Secret trong namespace `cinema` (chạy lại bao nhiêu lần cũng được).
+- Token đọc GHCR: `GHCR_USER=… GHCR_TOKEN=… scripts/ghcr-secret.sh` (token classic, chỉ `read:packages`).
+
+## Runner tự host
+
+Job `deploy` của CI chạy trên runner tự host có nhãn `cinema-k3d`, đặt trên máy chạy k3d.
+Runner tự kết nối ra GitHub để nhận việc, không cần mở cổng vào máy/cụm.
+
+1. GitHub → repo `cinema-be` → Settings → Actions → Runners → New self-hosted runner → macOS ARM64, làm theo lệnh hướng dẫn.
+2. Khi `config.sh` hỏi nhãn, thêm `cinema-k3d`.
+3. Chạy dạng service: `./svc.sh install && ./svc.sh start`.
+4. Máy này cần `kubectl` (context `k3d-cinema`) và `helm` đúng bản ghim.
+
+## Dọn dẹp
+
+```bash
+scripts/k3d-down.sh
+```

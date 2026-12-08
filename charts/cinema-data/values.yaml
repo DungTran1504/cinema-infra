@@ -1,0 +1,42 @@
+postgres:
+  instances: 3
+  image: ghcr.io/cloudnative-pg/postgresql:17@sha256:70664ebcfa1100361b5bdc28bbf06fdbe08db2dc4ad7bd14de33c5e05fe8ea8e
+  storage: 10Gi
+  sharedBuffers: 128MB
+  maxConnections: 200
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 512Mi
+  # Base backup + WAL lên object store (R2). Dùng barmanObjectStore sẵn có của CNPG 1.30
+  # (ngừng phát triển, gỡ ở 1.32 — chuyển sang plugin Barman Cloud khi nâng bản).
+  backup:
+    enabled: false
+    destinationPath: ""
+    endpointURL: ""
+    secret: r2-backup
+    retention: 7d
+    # Cron 6 trường của CNPG (giây đầu), giờ UTC.
+    schedule: "0 0 19 * * *"
+
+redis:
+  image: redis:8-alpine@sha256:87c61606a75b9881ae72965b6c1e3a6d676294877cad108035812c34b06b7434
+  exporterImage: oliver006/redis_exporter:v1.99.0@sha256:2c0cdc2452096b5af460d870e72fa6ee2ebb971780f443a616885685d2c0ebad
+  replicas: 3
+  resources:
+    requests:
+      cpu: 50m
+      memory: 32Mi
+    limits:
+      memory: 128Mi
+
+sentinel:
+  replicas: 3
+  resources:
+    requests:
+      cpu: 20m
+      memory: 16Mi
+    limits:
+      memory: 64Mi

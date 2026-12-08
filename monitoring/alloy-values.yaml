@@ -1,0 +1,35 @@
+# Chart grafana/alloy: DaemonSet, nội dung cấu hình nạp từ config.alloy (install.sh dùng --set-file).
+controller:
+  type: daemonset
+  volumes:
+    extra:
+      - name: proc
+        hostPath:
+          path: /proc
+      - name: sys
+        hostPath:
+          path: /sys
+      - name: rootfs
+        hostPath:
+          path: /
+alloy:
+  configMap:
+    create: true
+  mounts:
+    extra:
+      - name: proc
+        mountPath: /host/proc
+        readOnly: true
+      - name: sys
+        mountPath: /host/sys
+        readOnly: true
+      - name: rootfs
+        mountPath: /host/root
+        readOnly: true
+  # Chart tự đặt HOSTNAME = spec.nodeName (config.alloy lọc pod theo nút bằng biến này).
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 256Mi

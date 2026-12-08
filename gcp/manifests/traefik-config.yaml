@@ -1,0 +1,49 @@
+# Traefik của k3s: 3 bản trải 3 nút, NodePort 30080 (VM4 bắn k6 thẳng vào 3 nút), rời nút chết sau 30 giây.
+apiVersion: helm.cattle.io/v1
+kind: HelmChartConfig
+metadata:
+  name: traefik
+  namespace: kube-system
+spec:
+  valuesContent: |-
+    deployment:
+      replicas: 3
+    # 3 nút, mỗi nút đúng 1 bản ⇒ cập nhật lần lượt từng bản.
+    updateStrategy:
+      type: RollingUpdate
+      rollingUpdate:
+        maxUnavailable: 1
+        maxSurge: 0
+    podDisruptionBudget:
+      enabled: true
+      maxUnavailable: 1
+    affinity:
+      podAntiAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+          - labelSelector:
+              matchLabels:
+                app.kubernetes.io/name: traefik
+            topologyKey: kubernetes.io/hostname
+    tolerations:
+      - key: CriticalAddonsOnly
+        operator: Exists
+      - key: node.kubernetes.io/not-ready
+        operator: Exists
+        effect: NoExecute
+        tolerationSeconds: 30
+      - key: node.kubernetes.io/unreachable
+        operator: Exists
+        effect: NoExecute
+        tolerationSeconds: 30
+    # Giữ IP nguồn (VM4 10.10.0.20) để được miễn giới hạn lượt giữ ghế; mỗi nút có 1 Traefik nên NodePort nào cũng có đích cục bộ.
+    service:
+      type: NodePort
+      spec:
+        externalTrafficPolicy: Local
+    # Bỏ nhanh pod/nút chết thay vì chờ mặc định 30s.
+    additionalArguments:
+      - --serverstransport.forwardingtimeouts.dialtimeout=5s
+      - --serverstransport.forwardingtimeouts.responseheadertimeout=15s
+    ports:
+      web:
+        nodePort: 30080

@@ -1,0 +1,5 @@
+apiVersion: v2
+name: cinema-data
+description: PostgreSQL (CloudNativePG, 3 bản, ≥1 bản phụ đồng bộ) và Redis 8 + Sentinel cho hệ thống đặt vé.
+type: application
+version: 0.1.0

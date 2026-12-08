@@ -1,0 +1,11 @@
+image: cloudflare/cloudflared:2026.12.0@sha256:cfe98613e211b393c5dd7dfd7adc4d302a16d87d7601b5f193edf343cc1e0254
+# Mỗi nút một bản, cùng một tunnel (spec §12).
+replicas: 3
+# Secret có khóa TUNNEL_TOKEN (tunnel quản lý từ xa trong Cloudflare Zero Trust).
+tokenSecret: cloudflared-token
+resources:
+  requests:
+    cpu: 20m
+    memory: 48Mi
+  limits:
+    memory: 128Mi

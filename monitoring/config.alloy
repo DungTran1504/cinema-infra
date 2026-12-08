@@ -1,0 +1,205 @@
+// Alloy chạy DaemonSet: mỗi bản chỉ thu pod và nút của chính nút nó (không thu trùng),
+// đẩy metric về Prometheus và log về Loki trên VM4 qua mạng nội bộ (spec §14).
+
+prometheus.remote_write "vm4" {
+  endpoint {
+    url = "http://10.10.0.20:9090/api/v1/write"
+  }
+  external_labels = { cluster = "cinema-gcp" }
+}
+
+loki.write "vm4" {
+  endpoint {
+    url = "http://10.10.0.20:3100/loki/api/v1/push"
+  }
+  external_labels = { cluster = "cinema-gcp" }
+}
+
+discovery.kubernetes "pods" {
+  role = "pod"
+  selectors {
+    role  = "pod"
+    field = "spec.nodeName=" + sys.env("HOSTNAME")
+  }
+}
+
+// --- Metric: pod có annotation prometheus.io/scrape (4 service, Postgres, Redis, cloudflared)
+discovery.relabel "scrape" {
+  targets = discovery.kubernetes.pods.targets
+  rule {
+    source_labels = ["__meta_kubernetes_pod_annotation_prometheus_io_scrape"]
+    regex         = "true"
+    action        = "keep"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_pod_label_app_kubernetes_io_name"]
+    regex         = "kube-state-metrics"
+    action        = "drop"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_pod_phase"]
+    regex         = "Running"
+    action        = "keep"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_pod_annotation_prometheus_io_path"]
+    regex         = "(.+)"
+    target_label  = "__metrics_path__"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_pod_ip", "__meta_kubernetes_pod_annotation_prometheus_io_port"]
+    regex         = "(.+);(\\d+)"
+    replacement   = "$1:$2"
+    target_label  = "__address__"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_namespace"]
+    target_label  = "namespace"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_pod_name"]
+    target_label  = "pod"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_pod_label_app_kubernetes_io_name"]
+    target_label  = "app"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_pod_label_cnpg_io_cluster"]
+    regex         = "(.+)"
+    replacement   = "postgres"
+    target_label  = "app"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_pod_node_name"]
+    target_label  = "node"
+  }
+}
+
+prometheus.scrape "pods" {
+  targets         = discovery.relabel.scrape.output
+  forward_to      = [prometheus.remote_write.vm4.receiver]
+  scrape_interval = "15s"
+}
+
+// --- kube-state-metrics: nhãn namespace/pod trong metric là của đối tượng được mô tả ⇒ giữ nguyên (honor_labels).
+discovery.relabel "ksm" {
+  targets = discovery.kubernetes.pods.targets
+  rule {
+    source_labels = ["__meta_kubernetes_pod_label_app_kubernetes_io_name", "__meta_kubernetes_pod_phase"]
+    regex         = "kube-state-metrics;Running"
+    action        = "keep"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_pod_ip", "__meta_kubernetes_pod_annotation_prometheus_io_port"]
+    regex         = "(.+);(\\d+)"
+    replacement   = "$1:$2"
+    target_label  = "__address__"
+  }
+  rule {
+    target_label = "app"
+    replacement  = "kube-state-metrics"
+  }
+}
+
+prometheus.scrape "ksm" {
+  targets         = discovery.relabel.ksm.output
+  honor_labels    = true
+  forward_to      = [prometheus.remote_write.vm4.receiver]
+  scrape_interval = "15s"
+}
+
+// --- Metric nút: CPU/RAM/đĩa/mạng (đọc /proc, /sys của máy chủ được mount vào)
+prometheus.exporter.unix "host" {
+  procfs_path = "/host/proc"
+  sysfs_path  = "/host/sys"
+  rootfs_path = "/host/root"
+}
+
+discovery.relabel "host" {
+  targets = prometheus.exporter.unix.host.targets
+  rule {
+    target_label = "node"
+    replacement  = sys.env("HOSTNAME")
+  }
+}
+
+prometheus.scrape "host" {
+  targets         = discovery.relabel.host.output
+  forward_to      = [prometheus.remote_write.vm4.receiver]
+  scrape_interval = "15s"
+}
+
+// --- Metric container (cAdvisor của kubelet trên nút này)
+discovery.kubernetes "nodes" {
+  role = "node"
+}
+
+discovery.relabel "this_node" {
+  targets = discovery.kubernetes.nodes.targets
+  rule {
+    source_labels = ["__meta_kubernetes_node_name"]
+    regex         = sys.env("HOSTNAME")
+    action        = "keep"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_node_name"]
+    target_label  = "node"
+  }
+}
+
+prometheus.scrape "cadvisor" {
+  targets           = discovery.relabel.this_node.output
+  scheme            = "https"
+  metrics_path      = "/metrics/cadvisor"
+  bearer_token_file = "/var/run/secrets/kubernetes.io/serviceaccount/token"
+  tls_config {
+    insecure_skip_verify = true
+  }
+  forward_to      = [prometheus.remote_write.vm4.receiver]
+  scrape_interval = "15s"
+}
+
+// --- Log pod: tách trường JSON (log Spring dạng logstash) thành metadata để lọc theo đơn/suất mà không phình chỉ mục
+discovery.relabel "logs" {
+  targets = discovery.kubernetes.pods.targets
+  rule {
+    source_labels = ["__meta_kubernetes_namespace"]
+    regex         = "cinema|kube-system|cnpg-system|monitoring"
+    action        = "keep"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_namespace"]
+    target_label  = "namespace"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_pod_name"]
+    target_label  = "pod"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_pod_container_name"]
+    target_label  = "container"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_pod_label_app_kubernetes_io_name"]
+    target_label  = "app"
+  }
+}
+
+loki.source.kubernetes "pods" {
+  targets    = discovery.relabel.logs.output
+  forward_to = [loki.process.json.receiver]
+}
+
+loki.process "json" {
+  stage.json {
+    expressions = { level = "level", tenant = "tenant", showtimeId = "showtimeId", holdId = "holdId", orderId = "orderId" }
+  }
+  stage.labels {
+    values = { level = "" }
+  }
+  stage.structured_metadata {
+    values = { tenant = "", showtimeId = "", holdId = "", orderId = "" }
+  }
+  forward_to = [loki.write.vm4.receiver]
+}
