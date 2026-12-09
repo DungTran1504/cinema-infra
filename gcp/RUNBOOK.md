@@ -14,7 +14,7 @@ Spec §12, §17. Mọi lệnh chạy từ thư mục `cinema-infra/` trên máy 
 gcp/up.sh                 # hỏi trước mỗi bước tạo tài nguyên; YES=1 để bỏ hỏi; DRY_RUN=1 để chỉ in lệnh
 ```
 
-Thứ tự bên trong: mạng → 4 VM → k3s HA → kubeconfig + đường hầm IAP → Traefik/CoreDNS 3 bản → CNPG → Secret → Postgres + Redis → cloudflared → Alloy/kube-state-metrics → VM4 (Prometheus/Loki/Grafana) → kiểm. Deploy 4 service: cài runner (`gcp/runner-install.sh <owner>/cinema-be`) rồi đặt biến GitHub `DEPLOY_ENVS=["gcp"]` và push; hoặc `IMAGE_REGISTRY=ghcr.io/<owner> TAG=<sha12> gcp/up.sh`.
+Thứ tự bên trong: mạng → 4 VM → k3s HA → kubeconfig + đường hầm IAP → Traefik/CoreDNS 3 bản → CNPG → Secret → Postgres + Redis → cloudflared → Alloy/kube-state-metrics → VM4 (Prometheus/Loki/Grafana) → kiểm. Deploy 4 service: cài runner (`gcp/runner-install.sh <owner>/cinema-be`) rồi vào GitHub → Actions → **deploy** → Run workflow (env `gcp`, tick service, để trống tag = bản mới nhất); hoặc `IMAGE_REGISTRY=ghcr.io/<owner> TAG=<sha12> gcp/up.sh`.
 
 Kiểm: `scripts/verify-gcp-cluster.sh`, `KUBE_CONTEXT=cinema-gcp scripts/verify-postgres.sh`, `… verify-redis.sh quick`, smoke qua tên miền thật:
 
@@ -50,4 +50,4 @@ CORE=https://admin.<domain> BOOK=https://admin.<domain> PAY=https://pay.<domain>
 1. Xuất ảnh/dashboard Grafana cần giữ; chép `cinema-be/docs/experiments/` đã đủ.
 2. `gcp/destroy.sh` (gõ `cinema` để xác nhận) — xóa 4 VM, tường lửa, mạng.
 3. Cloudflare: xóa 2 tunnel; R2: xóa bucket `cinema-pg-backup` nếu không giữ (gói miễn phí 10 GB).
-4. GitHub: gỡ runner `cinema-node-1` khỏi repo; đặt `DEPLOY_ENVS=["k3d"]`.
+4. GitHub: gỡ runner `cinema-node-1` khỏi repo.
