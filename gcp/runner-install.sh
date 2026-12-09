@@ -14,5 +14,4 @@ mkdir -p ~/.kube && sudo cat /etc/rancher/k3s/k3s.yaml > ~/.kube/config && chmod
 ./config.sh --unattended --replace --url https://github.com/$repo --token \"\$t\" --name cinema-node-1 --labels cinema-gcp
 sudo ./svc.sh install && sudo ./svc.sh start"
 if [ "${DRY_RUN:-}" = 1 ]; then echo "[dry-run] cinema-node-1: $remote"; else printf '%s\n' "$token" | "$ROOT/gcp/ssh.sh" cinema-node-1 "$remote"; fi
-echo "runner cinema-gcp đã cài; bật deploy GCP: GitHub → Settings → Variables → DEPLOY_ENVS = [\"gcp\"]"
-echo "Giai đoạn cụm chỉ để [\"gcp\"]: thêm \"k3d\" thì mỗi lần Mac tắt máy, job k3d nằm chờ runner tới 24 giờ."
+echo "runner cinema-gcp đã cài; deploy: GitHub → Actions → deploy → Run workflow (env gcp, tick service)"

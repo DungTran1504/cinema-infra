@@ -37,6 +37,6 @@ if [ -n "${IMAGE_REGISTRY:-}" ] && [ -n "${TAG:-}" ]; then
     KUBE_CONTEXT=cinema-gcp "$ROOT/../cinema-be/deploy/deploy.sh" "$s" "$TAG" gcp
   done
 else
-  echo "Bước cuối: deploy 4 service — đặt biến GitHub DEPLOY_ENVS=[\"gcp\"] rồi push, hoặc chạy lại với IMAGE_REGISTRY=ghcr.io/<owner> TAG=<12 ký tự SHA>"
+  echo "Bước cuối: deploy 4 service — GitHub → Actions → deploy → Run workflow (env gcp, tick 4 service), hoặc chạy lại với IMAGE_REGISTRY=ghcr.io/<owner> TAG=<12 ký tự SHA>"
 fi
 echo "cụm GCP sẵn sàng"
