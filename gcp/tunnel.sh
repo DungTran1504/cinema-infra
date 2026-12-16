@@ -9,13 +9,20 @@ case ${1:-start} in
   start)
     if [ -f "$PID_FILE" ] && kill -0 "$(cat "$PID_FILE")" 2>/dev/null; then echo "đường hầm đang chạy"; exit 0; fi
     node=${2:-cinema-node-1}
+    zone=$(vm_field "$node" 2)
+    # Nhóm tiến trình riêng (set -m): gcloud là script bọc, stop phải giết cả tiến trình con giữ cổng.
+    set -m
     gcloud compute start-iap-tunnel "$node" 6443 --local-host-port=localhost:16443 \
-      --zone "$(vm_field "$node" 2)" > "$HOME/.cinema/iap-tunnel.log" 2>&1 &
+      --zone "$zone" > "$HOME/.cinema/iap-tunnel.log" 2>&1 < /dev/null &
     echo $! > "$PID_FILE"
+    set +m
     for _ in $(seq 1 20); do kubectl --context cinema-gcp get --raw /readyz >/dev/null 2>&1 && { echo "đường hầm sẵn sàng"; exit 0; }; sleep 1; done
     echo "đường hầm chưa lên, xem ~/.cinema/iap-tunnel.log"; exit 1 ;;
   stop)
-    [ -f "$PID_FILE" ] && kill "$(cat "$PID_FILE")" 2>/dev/null || true
+    if [ -f "$PID_FILE" ]; then
+      pid=$(cat "$PID_FILE")
+      kill -- "-$pid" 2>/dev/null || kill "$pid" 2>/dev/null || true
+    fi
     rm -f "$PID_FILE"; echo "đã tắt đường hầm" ;;
   *) echo "dùng: tunnel.sh start|stop"; exit 2 ;;
 esac

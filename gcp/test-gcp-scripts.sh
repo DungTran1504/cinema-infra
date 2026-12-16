@@ -148,4 +148,17 @@ T2=$(mktemp -d); tree "$T2"; runner_vm "$T2"
 out=$(SHA_FAIL=1 runner "$T2"); rc=$?
 want "runner-install: sha256 sai ⇒ dừng, không giải nén, không cấu hình" '[ $rc != 0 ] && ! grep -qE "^(tar|config) " "$T2/vm/argv"' "$out"
 rm -rf "$T" "$T2"
+# M9: gcloud là script bọc (tiến trình con giữ cổng 16443) ⇒ tunnel.sh stop phải giết cả nhóm tiến trình.
+T=$(mktemp -d); mkdir -p "$T/bin" "$T/home"
+printf '#!/usr/bin/env bash\nsleep 300 &\necho $! > "$HOME/con.pid"\nwait\n' > "$T/bin/gcloud"
+printf '#!/bin/sh\nexit 0\n' > "$T/bin/kubectl"
+chmod +x "$T/bin/"*
+tun() { HOME="$T/home" PATH="$T/bin:$PATH" PROJECT=demo bash "$SRC/gcp/tunnel.sh" "$@" 2>&1; }
+out=$(tun start)
+for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$T/home/con.pid" ] && break; sleep 0.2; done
+con=$(cat "$T/home/con.pid" 2>/dev/null)
+out="$out; $(tun stop)"; sleep 0.5
+want "tunnel.sh stop giết cả tiến trình con của gcloud (không còn tiến trình mồ côi giữ cổng)" '[ -n "$con" ] && ! kill -0 "$con" 2>/dev/null' "con=$con; $out"
+[ -z "$con" ] || kill "$con" 2>/dev/null
+rm -rf "$T"
 exit $fail
