@@ -38,4 +38,51 @@ check "k3d-pin-ips: đã cố định thì không dừng; bỏ qua container too
 P3=$(pin "k3d-cinema-server-0 k3d-cinema-serverlb" env FAKE_k3d_cinema_server_0="server 172.24.0.3 172.24.0.3" FAKE_k3d_cinema_serverlb="loadbalancer 172.24.0.2 ")
 check "k3d-pin-ips: server đã cố định, chỉ còn LB ⇒ vẫn gắn LB (mảng rỗng với bash 3.2)" 'grep -q "network connect --ip 172.24.0.2 k3d-cinema k3d-cinema-serverlb" <<< "$P3"'
 check "k3d-up.sh gọi k3d-pin-ips.sh" 'grep -q "k3d-pin-ips.sh" "$ROOT/scripts/k3d-up.sh"'
+
+# apply-secrets.sh với kubectl giả: create chạy kubectl thật ở chế độ khô (kubeconfig rỗng, không chạm cụm).
+S="$TMP/sec"; mkdir -p "$S/bin" "$S/f" "$S/yaml"; : > "$S/kubeconfig"
+printf 'PEM-NOI-DUNG\n' > "$S/f/k.pem"; chmod 600 "$S/f/k.pem"
+cat > "$S/bin/kubectl" <<'STUB'
+#!/bin/bash
+[ "$1" = --context ] && shift 2
+printf '%s\n' "$*" >> "$S/argv"
+case "$1" in
+  create)
+    for a in "$@"; do case $a in --from-file=*) p=${a#--from-file=}; p=${p#*=}; echo "$(ls -l "$p" | cut -c1-10) $p" >> "$S/perm" ;; esac; done
+    n=$3; [ "$2" = secret ] && n=$4
+    KUBECONFIG="$S/kubeconfig" "$REAL_KUBECTL" "$@" | tee "$S/yaml/$n" ;;
+  apply) cat > /dev/null ;;
+esac
+STUB
+chmod +x "$S/bin/kubectl"
+# Khoảng trắng cuối giá trị phải giữ nguyên ⇒ ghi bằng printf, không heredoc.
+printf '%s\n' '# bình luận' 's1.@type=kubernetes.io/basic-auth' 's1.A=GIA-tri-1' 's1.B=  hai  khoang  ' 's1.C=x=y=z' \
+  "s1.D=\"nhay'kep\"" 's1.E=#khong-phai-comment' 's2.k.pem=@f/k.pem' '_quantri.T=GIA-chi-may' > "$S/t.env"
+env REAL_KUBECTL="$(command -v kubectl)" S="$S" PATH="$S/bin:$PATH" bash "$ROOT/scripts/apply-secrets.sh" "$S/t.env" > /dev/null 2>&1
+sec() { awk -v k="$2:" '/^data:/{f=1;next} /^[^ ]/{f=0} f&&$1==k{print $2}' "$S/yaml/$1" | base64 --decode; }
+check "apply-secrets: giá trị bí mật không nằm trên argv (ps)" '[ -s "$S/argv" ] && ! grep -qE "GIA-tri-1|hai  khoang|x=y=z|nhay|khong-phai-comment|GIA-chi-may" "$S/argv"'
+check "apply-secrets: Secret giữ nguyên từng byte (khoảng trắng, nháy, dấu =, #)" '[ "$(sec s1 A)" = GIA-tri-1 ] && [ "$(sec s1 B)" = "  hai  khoang  " ] && [ "$(sec s1 C)" = x=y=z ] && [ "$(sec s1 D)" = "\"nhay'"'"'kep\"" ] && [ "$(sec s1 E)" = "#khong-phai-comment" ] && grep -q "type: kubernetes.io/basic-auth" "$S/yaml/s1"'
+check "apply-secrets: khóa @file vẫn đọc từ file; tên _ không vào cụm" 'sec s2 k.pem | cmp -s - "$S/f/k.pem" && [ ! -e "$S/yaml/_quantri" ]'
+tmpfiles() { grep -v " $S/f/k.pem$" "$S/perm" | cut -d" " -f2-; }
+check "apply-secrets: giá trị đi qua file tạm quyền 600, xoá sau khi chạy" 'tmpfiles | grep -q . && ! grep -v "^-rw------- " "$S/perm" | grep -q . && ! tmpfiles | while read -r p; do [ -e "$p" ] && echo "$p"; done | grep -q .'
+# verify-backup.sh với kubectl giả: tên rút gọn (backups, cluster) có thể trúng CRD khác (vd Velero) ⇒ trả rỗng.
+B="$TMP/vb"; mkdir -p "$B"
+cat > "$B/kubectl" <<'STUB'
+#!/bin/bash
+[ "$1" = --context ] && shift 2
+case "$*" in
+  "-n cinema get clusters.postgresql.cnpg.io cinema-pg -o json") echo '{"status":{"conditions":[{"type":"ContinuousArchiving","status":"True"}]}}' ;;
+  "-n cinema get backups.postgresql.cnpg.io -o json") printf '{"items":[{"status":{"phase":"completed","stoppedAt":"%s"}}]}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" ;;
+  *) echo '{"items":[]}' ;;
+esac
+STUB
+chmod +x "$B/kubectl"
+VB=$(PATH="$B:$PATH" bash "$ROOT/scripts/verify-backup.sh" 2>&1)
+check "verify-backup: gọi CRD của CNPG bằng tên đầy đủ (*.postgresql.cnpg.io)" 'grep -q "^PASS" <<< "$VB"'
+# Token/khóa người dùng tự điền: CLOUDFLARE.md phải chỉ đúng chỗ script đọc (secrets/gcp.env).
+CF=$(cat "$ROOT/gcp/CLOUDFLARE.md")
+missing() { while read -r k; do grep -qF "$k" <<< "$CF" || echo "$k"; done; }
+check "CLOUDFLARE.md chỉ chỗ điền mọi ô <NGUOI_DUNG_DIEN> của secrets/gcp.env" '! grep "<NGUOI_DUNG_DIEN>" "$ROOT/secrets/gcp.env.example" | cut -d= -f1 | missing | grep -q .'
+check "CLOUDFLARE.md không bảo sửa ops/.env (ops/install.sh tự sinh từ secrets/gcp.env)" '! grep -q "ops/\.env" <<< "$CF"'
+check "ops/install.sh chỉ đọc khóa có trong secrets/gcp.env.example" '! grep -o "kv [^)]*" "$ROOT/ops/install.sh" | cut -d" " -f2 | while read -r k; do grep -qF "$k=" "$ROOT/secrets/gcp.env.example" || echo "$k"; done | grep -q .'
 exit $fail

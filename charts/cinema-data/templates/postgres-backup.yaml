@@ -6,6 +6,8 @@ metadata:
 spec:
   # 19:00 UTC = 02:00 giờ Việt Nam.
   schedule: {{ .Values.postgres.backup.schedule | quote }}
+  # Chụp ngay một bản khi tạo: cụm mới dựng không phải chờ tới 02:00 mới có base backup.
+  immediate: true
   backupOwnerReference: self
   method: barmanObjectStore
   cluster:

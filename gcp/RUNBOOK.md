@@ -22,6 +22,8 @@ Kiểm: `scripts/verify-gcp-cluster.sh`, `KUBE_CONTEXT=cinema-gcp scripts/verify
 CORE=https://admin.<domain> BOOK=https://admin.<domain> PAY=https://pay.<domain> METRICS=… ../cinema-be/scripts/smoke.sh
 ```
 
+Sao lưu đầu tiên: ScheduledBackup có `immediate: true` nên CNPG chụp base backup ngay khi dựng. Khoảng 10 phút sau `up.sh` chạy `scripts/verify-backup.sh`; FAIL vì chưa có bản nào thì xem `kubectl --context cinema-gcp -n cinema get backups.postgresql.cnpg.io` và tạo tay một bản (mục 3).
+
 ## 2. Hằng ngày
 
 - Mở đường hầm API: `gcp/tunnel.sh start` (context `cinema-gcp`); tắt: `gcp/tunnel.sh stop`.
@@ -32,6 +34,21 @@ CORE=https://admin.<domain> BOOK=https://admin.<domain> PAY=https://pay.<domain>
 ## 3. Sao lưu và khôi phục Postgres
 
 - WAL đẩy liên tục + base backup hằng ngày 02:00 giờ VN lên R2, giữ 7 ngày. Kiểm: `scripts/verify-backup.sh`.
+- Sao lưu tay (bản `immediate` lúc dựng lỗi, hoặc trước thí nghiệm phá dữ liệu), rồi chờ `completed` bằng `… get backups.postgresql.cnpg.io -w`:
+
+```bash
+kubectl --context cinema-gcp -n cinema create -f - <<'EOF'
+apiVersion: postgresql.cnpg.io/v1
+kind: Backup
+metadata:
+  generateName: cinema-pg-tay-
+spec:
+  method: barmanObjectStore
+  cluster:
+    name: cinema-pg
+EOF
+```
+
 - Khôi phục thử (nên làm một lần trước khi thí nghiệm E4): tạo Cluster mới `cinema-pg-restore` với `bootstrap.recovery.source` trỏ `externalClusters` dùng cùng `barmanObjectStore` (CNPG docs "Recovery from an object store"), so số đơn PAID với cụm đang chạy, rồi xóa Cluster thử.
 - Khi nâng CNPG ≥ 1.32: chuyển `barmanObjectStore` sang plugin Barman Cloud (cần cert-manager).
 

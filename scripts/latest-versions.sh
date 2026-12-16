@@ -40,5 +40,7 @@ lo=$(gh_latest grafana/loki | sed 's/^v//')
 echo "LOKI_IMAGE=grafana/loki:$lo@$(digest "grafana/loki:$lo")"
 gr=$(gh_latest grafana/grafana | sed 's/^v//')
 echo "GRAFANA_IMAGE=grafana/grafana:$gr@$(digest "grafana/grafana:$gr")"
-k6v=$(gh_latest grafana/k6 | sed 's/^v//')
-echo "K6_IMAGE=grafana/k6:$k6v@$(digest "grafana/k6:$k6v")"
+rn=$(gh_latest actions/runner)
+echo "GH_RUNNER_VERSION=$rn"
+echo "GH_RUNNER_SHA256=$(curl -fsSL "https://api.github.com/repos/actions/runner/releases/tags/$rn" \
+  | jq -r --arg n "actions-runner-linux-x64-${rn#v}.tar.gz" '.assets[] | select(.name == $n) | .digest | sub("^sha256:"; "")')"

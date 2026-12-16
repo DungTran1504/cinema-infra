@@ -11,6 +11,10 @@ spec:
       prometheus.io/port: "9187"
       prometheus.io/path: /metrics
   imageName: {{ .Values.postgres.image }}
+  {{- with .Values.postgres.env }}
+  env:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
   # Giao dịch chỉ xác nhận khi đã có ở ≥1 bản phụ (spec §12).
   postgresql:
     synchronous:
