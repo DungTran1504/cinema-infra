@@ -72,4 +72,45 @@ want "kubeconfig.sh trỏ cinema-gcp về đường hầm localhost:16443" '[ "$
 want "kubeconfig.sh giữ context đang dùng (work)" '[ "$cur" = work ]' "cur=$cur"
 want "kubeconfig.sh giữ context work" 'HOME="$H" kubectl config get-contexts work >/dev/null 2>&1' ""
 rm -rf "$T" "$T2" "$T3" "$H"
+
+# VM giả: ssh.sh chạy lệnh "từ xa" ngay tại máy (HOME riêng); sudo/curl giả ghi argv vào vm/argv.
+vm() { # vm <cây>
+  mkdir -p "$1/vm/home" "$1/vm/bin" "$1/vm/root/etc/rancher/k3s"
+  echo 'apiVersion: v1' > "$1/vm/root/etc/rancher/k3s/k3s.yaml"
+  cat > "$1/gcp/ssh.sh" <<'S'
+#!/usr/bin/env bash
+VM=$(cd "$(dirname "$0")/../vm" && pwd); export VM; shift
+cd "$VM/home" && HOME="$VM/home" PATH="$VM/bin:$PATH" bash -c "$*"
+S
+  # sudo giả: đổi /etc/rancher sang thư mục giả, nhận VAR=giá trị như sudo thật.
+  cat > "$1/vm/bin/sudo" <<'S'
+#!/usr/bin/env bash
+printf 'sudo %s\n' "$*" >> "$VM/argv"
+a=(); for x in "$@"; do a+=("${x//\/etc\/rancher/$VM/root/etc/rancher}"); done
+exec env "${a[@]}"
+S
+  cat > "$1/vm/bin/curl" <<'S'
+#!/usr/bin/env bash
+printf 'curl %s\n' "$*" >> "$VM/argv"
+case "$*" in
+  *api.github.com*) echo '{"tag_name":"v9.9.9"}' ;;
+  *get.k3s.io*) cat "$VM/installer" ;;
+  *) while [ $# -gt 0 ]; do [ "$1" = -o ] && echo tarball > "$2"; shift; done ;;
+esac
+S
+  # Installer k3s giả: ghi biến token nhận được.
+  cat > "$1/vm/installer" <<'S'
+printf 'K3S_TOKEN=%s K3S_TOKEN_FILE=%s\n' "${K3S_TOKEN:-}" "${K3S_TOKEN_FILE:-}" >> "$VM/installer.log"
+S
+  chmod +x "$1/gcp/ssh.sh" "$1/vm/bin/"*
+}
+
+# M18: token k3s không lên argv/log sudo trên VM; installer đọc token từ file 600.
+T=$(mktemp -d); tree "$T"; vm "$T"; TOK=TOKEN-GIA-de-nhan-ra-k3s
+echo "_k3s.K3S_TOKEN=$TOK" > "$T/secrets/gcp.env"
+out=$(YES=1 PROJECT=demo bash "$T/gcp/k3s-install.sh" 2>&1)
+want "k3s-install: token không nằm trên argv nào trên VM" 'grep -q "sh -s - server" "$T/vm/argv" && ! grep -q "$TOK" "$T/vm/argv"' "$out"
+TF="$T/vm/root/etc/rancher/k3s/cluster-token"
+want "k3s-install: installer cả 3 nút đọc token từ file quyền 600 (K3S_TOKEN_FILE)" '! grep -q "K3S_TOKEN=[^ ]" "$T/vm/installer.log" && [ "$(grep -c "K3S_TOKEN_FILE=.*/etc/rancher/k3s/cluster-token$" "$T/vm/installer.log")" = 3 ] && printf "%s" "$TOK" | cmp -s - "$TF" && [ "$(ls -l "$TF" | cut -c1-10)" = -rw------- ]' "$(cat "$T/vm/installer.log" 2>&1)"
+rm -rf "$T"
 exit $fail
