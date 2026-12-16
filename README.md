@@ -20,6 +20,10 @@ scripts/verify-redis.sh
 
 Sau đó deploy 4 service từ `cinema-be`: `deploy/dev-deploy.sh` (image local) hoặc qua CI.
 
+`k3d-up.sh` gắn IP đang có của load balancer và 3 server thành IP cố định (`scripts/k3d-pin-ips.sh`).
+Nếu không gắn, mỗi lần Docker khởi động lại sẽ cấp IP theo thứ tự container lên. Load balancer có thể lấy mất IP cũ của một server, và server đó rớt khỏi etcd (log báo `not a member of the etcd cluster`, node `NotReady`).
+Cụm dựng trước khi có bước này: chạy `scripts/k3d-pin-ips.sh` một lần khi cụm đang khoẻ. Script khởi động lại từng container, chạy lại nhiều lần cũng được.
+
 Tên miền: `<slug>.cinema.localhost:8088`, `admin.cinema.localhost:8088`, `pay.cinema.localhost:8088`.
 
 ## Bí mật
