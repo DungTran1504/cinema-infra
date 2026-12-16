@@ -19,4 +19,8 @@ check "cinema-data gcp: barman-cloud chỉ tính/kiểm checksum S3 khi bắt bu
 check "cinema-data k3d: không có env AWS (không sao lưu)" '! grep -q "AWS_" <<< "$DK"'
 check "cinema-data: pod Postgres cho Alloy thu metric cổng 9187" 'grep -q "inheritedMetadata:" <<< "$DK" && grep -q "prometheus.io/port: \"9187\"" <<< "$DK"'
 check "cinema-edge: cloudflared 3 bản, token từ secret" 'grep -q "replicas: 3" <<< "$E" && grep -q "name: cloudflared-token" <<< "$E"'
+# Digest image ghi ở cả values chart lẫn versions.env ⇒ test bắt lệch khi chỉ sửa một nơi.
+imgs=$(printf '%s\n' "$DK" "$DG" "$E" | sed -nE 's/^[[:space:]]*(- )?(image|imageName):[[:space:]]*"?([^"[:space:]]+)"?[[:space:]]*$/\3/p' | sort -u)
+pinned=$(grep '_IMAGE=' "$ROOT/versions.env" | cut -d= -f2-)
+check "mọi image trong chart trùng một *_IMAGE của versions.env (kể cả digest)" '[ "$(wc -l <<< "$imgs")" -ge 4 ] && ! while read -r i; do grep -qxF "$i" <<< "$pinned" || echo "$i"; done <<< "$imgs" | grep -q .'
 exit $fail
