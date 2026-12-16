@@ -1,5 +1,11 @@
 postgres:
   storage: 10Gi
+  # barman-cloud (boto3 ≥ 1.36) mặc định gửi/kiểm checksum CRC mà kho S3 tương thích như R2 có thể từ chối.
+  env:
+    - name: AWS_REQUEST_CHECKSUM_CALCULATION
+      value: when_required
+    - name: AWS_RESPONSE_CHECKSUM_VALIDATION
+      value: when_required
   backup:
     enabled: true
     destinationPath: s3://cinema-pg-backup/cinema-pg

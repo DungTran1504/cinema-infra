@@ -4,6 +4,8 @@ postgres:
   storage: 10Gi
   sharedBuffers: 128MB
   maxConnections: 200
+  # Biến môi trường thêm cho pod Postgres (Cluster.spec.env).
+  env: []
   resources:
     requests:
       cpu: 100m

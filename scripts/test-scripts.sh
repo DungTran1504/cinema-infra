@@ -65,4 +65,18 @@ check "apply-secrets: Secret giữ nguyên từng byte (khoảng trắng, nháy,
 check "apply-secrets: khóa @file vẫn đọc từ file; tên _ không vào cụm" 'sec s2 k.pem | cmp -s - "$S/f/k.pem" && [ ! -e "$S/yaml/_quantri" ]'
 tmpfiles() { grep -v " $S/f/k.pem$" "$S/perm" | cut -d" " -f2-; }
 check "apply-secrets: giá trị đi qua file tạm quyền 600, xoá sau khi chạy" 'tmpfiles | grep -q . && ! grep -v "^-rw------- " "$S/perm" | grep -q . && ! tmpfiles | while read -r p; do [ -e "$p" ] && echo "$p"; done | grep -q .'
+# verify-backup.sh với kubectl giả: tên rút gọn (backups, cluster) có thể trúng CRD khác (vd Velero) ⇒ trả rỗng.
+B="$TMP/vb"; mkdir -p "$B"
+cat > "$B/kubectl" <<'STUB'
+#!/bin/bash
+[ "$1" = --context ] && shift 2
+case "$*" in
+  "-n cinema get clusters.postgresql.cnpg.io cinema-pg -o json") echo '{"status":{"conditions":[{"type":"ContinuousArchiving","status":"True"}]}}' ;;
+  "-n cinema get backups.postgresql.cnpg.io -o json") printf '{"items":[{"status":{"phase":"completed","stoppedAt":"%s"}}]}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" ;;
+  *) echo '{"items":[]}' ;;
+esac
+STUB
+chmod +x "$B/kubectl"
+VB=$(PATH="$B:$PATH" bash "$ROOT/scripts/verify-backup.sh" 2>&1)
+check "verify-backup: gọi CRD của CNPG bằng tên đầy đủ (*.postgresql.cnpg.io)" 'grep -q "^PASS" <<< "$VB"'
 exit $fail
