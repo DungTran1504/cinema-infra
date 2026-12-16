@@ -79,4 +79,10 @@ STUB
 chmod +x "$B/kubectl"
 VB=$(PATH="$B:$PATH" bash "$ROOT/scripts/verify-backup.sh" 2>&1)
 check "verify-backup: gọi CRD của CNPG bằng tên đầy đủ (*.postgresql.cnpg.io)" 'grep -q "^PASS" <<< "$VB"'
+# Token/khóa người dùng tự điền: CLOUDFLARE.md phải chỉ đúng chỗ script đọc (secrets/gcp.env).
+CF=$(cat "$ROOT/gcp/CLOUDFLARE.md")
+missing() { while read -r k; do grep -qF "$k" <<< "$CF" || echo "$k"; done; }
+check "CLOUDFLARE.md chỉ chỗ điền mọi ô <NGUOI_DUNG_DIEN> của secrets/gcp.env" '! grep "<NGUOI_DUNG_DIEN>" "$ROOT/secrets/gcp.env.example" | cut -d= -f1 | missing | grep -q .'
+check "CLOUDFLARE.md không bảo sửa ops/.env (ops/install.sh tự sinh từ secrets/gcp.env)" '! grep -q "ops/\.env" <<< "$CF"'
+check "ops/install.sh chỉ đọc khóa có trong secrets/gcp.env.example" '! grep -o "kv [^)]*" "$ROOT/ops/install.sh" | cut -d" " -f2 | while read -r k; do grep -qF "$k=" "$ROOT/secrets/gcp.env.example" || echo "$k"; done | grep -q .'
 exit $fail

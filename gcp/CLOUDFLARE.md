@@ -20,7 +20,7 @@ Cổng vào duy nhất từ internet là Cloudflare Tunnel: cloudflared trong c�
 
 ## 3. Tunnel cho Grafana (VM4)
 
-1. Tạo tunnel thứ hai `cinema-grafana`; token chép vào `cinema-infra/ops/.env` (`GRAFANA_TUNNEL_TOKEN=`, không commit).
+1. Tạo tunnel thứ hai `cinema-grafana`; token chép vào `cinema-infra/secrets/gcp.env`, dòng `_grafana.TUNNEL_TOKEN=` (chỉ dùng trên máy quản trị: `ops/install.sh` tự sinh `.env` cho VM4, không đẩy vào cụm).
 2. Public Hostname: `grafana.<domain>` → `HTTP` → `grafana:3000`.
 3. Zero Trust → Access → Applications → Self-hosted `grafana.<domain>`, policy Allow theo email của bạn (miễn phí ≤ 50 người dùng).
 
