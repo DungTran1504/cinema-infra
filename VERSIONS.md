@@ -28,3 +28,4 @@ Tra ngày 08/12/2026 bằng `scripts/latest-versions.sh`. Giá trị máy đọc
 | Loki | `grafana/loki:3.7.11@sha256:4c86f2ad…` | github.com/grafana/loki |
 | Grafana | `grafana/grafana:13.3.2@sha256:81556409…` | github.com/grafana/grafana |
 | k6 (image cho VM4) | `grafana/k6:2.4.0@sha256:d41bb79c…` | hub.docker.com/r/grafana/k6 |
+| GitHub Actions runner (node-1, tra 16/12/2026) | `v2.339.0`, sha256 `f0838d46…` (linux-x64) | github.com/actions/runner/releases |

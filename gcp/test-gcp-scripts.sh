@@ -113,4 +113,39 @@ want "k3s-install: token không nằm trên argv nào trên VM" 'grep -q "sh -s 
 TF="$T/vm/root/etc/rancher/k3s/cluster-token"
 want "k3s-install: installer cả 3 nút đọc token từ file quyền 600 (K3S_TOKEN_FILE)" '! grep -q "K3S_TOKEN=[^ ]" "$T/vm/installer.log" && [ "$(grep -c "K3S_TOKEN_FILE=.*/etc/rancher/k3s/cluster-token$" "$T/vm/installer.log")" = 3 ] && printf "%s" "$TOK" | cmp -s - "$TF" && [ "$(ls -l "$TF" | cut -c1-10)" = -rw------- ]' "$(cat "$T/vm/installer.log" 2>&1)"
 rm -rf "$T"
+# M7: runner-install ghim bản runner (sha256) và chạy lại được. config.sh/svc.sh giả lỗi khi chạy lại như bản thật.
+runner_vm() { # runner_vm <cây>
+  vm "$1"
+  printf '#!/bin/sh\necho helm\n' > "$1/vm/bin/helm"
+  cat > "$1/vm/bin/sha256sum" <<'S'
+#!/usr/bin/env bash
+printf 'sha256sum %s <%s>\n' "$*" "$(cat)" >> "$VM/argv"
+[ -z "${SHA_FAIL:-}" ]
+S
+  cat > "$1/vm/bin/tar" <<'S'
+#!/usr/bin/env bash
+printf 'tar %s\n' "$*" >> "$VM/argv"
+cat > config.sh <<'C'
+#!/usr/bin/env bash
+printf 'config %s\n' "$*" >> "$VM/argv"
+[ -f .runner ] && { echo "Cannot configure the runner because it is already configured"; exit 1; }
+echo '{}' > .runner
+printf '#!/usr/bin/env bash\nprintf "svc %%s\\n" "$*" >> "$VM/argv"\n[ "$1" != install ] || [ ! -f .service ] || { echo "Failed: error: exists"; exit 1; }\n[ "$1" != install ] || echo svc > .service\n' > svc.sh
+chmod +x svc.sh
+C
+chmod +x config.sh
+S
+  chmod +x "$1/vm/bin/"*
+}
+runner() { printf 'REG-TOKEN\n' | VM="$1/vm" PATH="$1/vm/bin:$PATH" PROJECT=demo bash "$1/gcp/runner-install.sh" owner/cinema-be 2>&1; }
+RV=$(grep '^GH_RUNNER_VERSION=' "$SRC/versions.env" | cut -d= -f2); RS=$(grep '^GH_RUNNER_SHA256=' "$SRC/versions.env" | cut -d= -f2)
+T=$(mktemp -d); tree "$T"; runner_vm "$T"; A="$T/vm/argv"
+out1=$(runner "$T"); rc1=$?
+out2=$(runner "$T"); rc2=$?
+want "runner-install: tải bản ghim ở versions.env, kiểm sha256 trước khi giải nén" '[ -n "$RV" ] && [ -n "$RS" ] && grep -q "releases/download/v${RV#v}/actions-runner-linux-x64-${RV#v}.tar.gz" "$A" && ! grep -q "releases/latest" "$A" && grep -q "^sha256sum -c - <$RS  r.tgz>$" "$A" && [ "$(grep -E "^(sha256sum|tar) " "$A" | head -1 | cut -d" " -f1)" = sha256sum ]' "RV=$RV; $out1"
+want "runner-install: chạy lần 2 không lỗi, không cấu hình/cài service lại" '[ $rc1 = 0 ] && [ $rc2 = 0 ] && [ "$(grep -c "^config " "$A")" = 1 ] && [ "$(grep -c "^svc install" "$A")" = 1 ] && [ "$(grep -c "^svc start" "$A")" = 2 ]' "$out2"
+T2=$(mktemp -d); tree "$T2"; runner_vm "$T2"
+out=$(SHA_FAIL=1 runner "$T2"); rc=$?
+want "runner-install: sha256 sai ⇒ dừng, không giải nén, không cấu hình" '[ $rc != 0 ] && ! grep -qE "^(tar|config) " "$T2/vm/argv"' "$out"
+rm -rf "$T" "$T2"
 exit $fail
