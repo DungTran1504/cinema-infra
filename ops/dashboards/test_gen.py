@@ -33,7 +33,7 @@ class DashboardTest(unittest.TestCase):
 
     def test_booking_dashboard_watches_invariants_and_hpa(self):
         exprs = " ".join(t["expr"] for b in self.boards if b["uid"] == "cinema-booking" for p in b["panels"] for t in p["targets"])
-        for metric in ["booking_double_sold_seats", "booking_paid_orders_missing_tickets", "booking_stuck_pending_orders",
+        for metric in ["booking_double_sold_seats", "booking_paid_orders_missing_tickets", "booking_stuck_pending_orders", "booking_stuck_refunds",
                        "booking_holds_total", "booking_webhooks_total", "booking_holds_expired_seats_total",
                        "kube_horizontalpodautoscaler_status_current_replicas"]:
             self.assertIn(metric, exprs)
