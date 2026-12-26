@@ -46,6 +46,7 @@ BOARDS = [
         panel("Ghế bán trùng (phải = 0)", [q("max(booking_double_sold_seats)")], kind="stat", thresholds=RED_IF_ABOVE_0),
         panel("Đơn PAID thiếu vé (phải = 0)", [q("max(booking_paid_orders_missing_tickets)")], kind="stat", thresholds=RED_IF_ABOVE_0),
         panel("Đơn treo quá hạn (phải = 0)", [q("max(booking_stuck_pending_orders)")], kind="stat", thresholds=RED_IF_ABOVE_0),
+        panel("Đơn chờ hoàn tiền quá 10 phút (phải = 0)", [q("max(booking_stuck_refunds)")], kind="stat", thresholds=RED_IF_ABOVE_0),
         panel("Số bản HPA", [q('kube_horizontalpodautoscaler_status_current_replicas{namespace="cinema"}', "{{horizontalpodautoscaler}}")]),
         panel("Phát delta lỗi / bị bỏ", [q("sum(rate(booking_publish_failures_total[1m]))", "lỗi"), q("sum(rate(booking_publish_dropped_total[1m]))", "bỏ")], "ops"),
     ]),

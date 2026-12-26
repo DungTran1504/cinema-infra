@@ -257,6 +257,50 @@
       }
     },
     {
+      "title": "Đơn chờ hoàn tiền quá 10 phút (phải = 0)",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prom"
+      },
+      "targets": [
+        {
+          "expr": "max(booking_stuck_refunds)",
+          "legendFormat": ""
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {},
+      "id": 8,
+      "gridPos": {
+        "x": 12,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
       "title": "Số bản HPA",
       "type": "timeseries",
       "datasource": {
@@ -276,10 +320,10 @@
         "overrides": []
       },
       "options": {},
-      "id": 8,
+      "id": 9,
       "gridPos": {
-        "x": 12,
-        "y": 24,
+        "x": 0,
+        "y": 32,
         "w": 12,
         "h": 8
       }
@@ -308,9 +352,9 @@
         "overrides": []
       },
       "options": {},
-      "id": 9,
+      "id": 10,
       "gridPos": {
-        "x": 0,
+        "x": 12,
         "y": 32,
         "w": 12,
         "h": 8
