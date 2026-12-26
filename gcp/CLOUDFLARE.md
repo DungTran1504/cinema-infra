@@ -24,7 +24,18 @@ Cổng vào duy nhất từ internet là Cloudflare Tunnel: cloudflared trong c�
 2. Public Hostname: `grafana.<domain>` → `HTTP` → `grafana:3000`.
 3. Zero Trust → Access → Applications → Self-hosted `grafana.<domain>`, policy Allow theo email của bạn (miễn phí ≤ 50 người dùng).
 
-## 4. R2 cho sao lưu Postgres
+## 4. Access cho trang nút vặn sự cố
+
+`pay.<domain>` mở cho khách trả tiền, nhưng `pay.<domain>/admin` là trang bật sự cố của cổng thanh toán, ảnh hưởng mọi rạp. Trang này đã có mật khẩu riêng; Access là lớp thứ hai.
+
+1. Zero Trust → Access → Applications → Add an application → **Self-hosted**, tên `cinema-chaos`.
+2. Application domain: Subdomain `pay`, Domain `<domain>`, **Path `admin`** (gồm mọi đường dẫn bên dưới). Bỏ trống Path thì khách không trả tiền được.
+3. Policy Allow theo email của bạn, như Grafana.
+4. Kiểm ở cửa sổ ẩn danh:
+   - `https://pay.<domain>/admin/chaos` và `https://pay.<domain>/admin/api/chaos` phải gặp trang đăng nhập Access.
+   - `https://pay.<domain>/pay/x` thì không: cổng trả lời "Không tìm thấy giao dịch".
+
+## 5. R2 cho sao lưu Postgres
 
 1. R2 → Create bucket `cinema-pg-backup` (vùng tự động).
 2. R2 → Manage API tokens → quyền **Object Read & Write** chỉ bucket này → chép Access Key ID / Secret vào `gcp.env` (`r2-backup.ACCESS_KEY_ID`, `r2-backup.ACCESS_SECRET_KEY`).
