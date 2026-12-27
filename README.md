@@ -1,7 +1,7 @@
 # cinema-infra
 
 Dựng cụm k3d và hạ tầng dữ liệu (CNPG + Redis Sentinel) bằng Helm; tạo Secret trong cụm.
-Chart của từng ứng dụng nằm trong repo ứng dụng (`cinema-be/deploy/`). Thiết kế: spec §12–13.
+Chart của từng ứng dụng nằm trong repo ứng dụng (`cinema-be/deploy/`, `cinema-fe/deploy/`). Thiết kế: spec §12–13.
 
 ## Yêu cầu máy
 
@@ -30,6 +30,7 @@ Tên miền: `<slug>.cinema.localhost:8088`, `admin.cinema.localhost:8088`, `pay
 
 - Không nằm trong git, không nằm trong GitHub. Giá trị gốc ở `secrets/k3d.env` (chép từ `secrets/k3d.env.example`, quyền 600).
 - `scripts/apply-secrets.sh secrets/k3d.env` tạo/cập nhật Secret trong namespace `cinema` (chạy lại bao nhiêu lần cũng được).
+- Sinh lại mật khẩu trong file env mà không in ra: `scripts/rotate-secrets.sh <file> <SECRET.KEY>…`, rồi `apply-secrets.sh` lại.
 - Token đọc GHCR: `GHCR_USER=… GHCR_TOKEN=… scripts/ghcr-secret.sh` (token classic, chỉ `read:packages`).
 
 ## Runner tự host
@@ -41,6 +42,8 @@ Runner tự kết nối ra GitHub để nhận việc, không cần mở cổng 
 2. Khi `config.sh` hỏi nhãn, thêm `cinema-k3d`.
 3. Chạy dạng service: `./svc.sh install && ./svc.sh start`.
 4. Máy này cần `kubectl` (context `k3d-cinema`) và `helm` đúng bản ghim.
+
+`cinema-fe` cần runner riêng (tài khoản cá nhân không dùng chung runner giữa các repo): làm lại các bước trên ở repo đó, trong một thư mục khác. Runner trên cụm GCP (nhãn `cinema-gcp`): `gcp/runner-install.sh <owner>/<repo>`, xem `gcp/RUNBOOK.md` mục 1.
 
 ## Dọn dẹp
 

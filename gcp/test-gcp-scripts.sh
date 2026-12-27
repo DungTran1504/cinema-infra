@@ -161,4 +161,78 @@ out="$out; $(tun stop)"; sleep 0.5
 want "tunnel.sh stop giết cả tiến trình con của gcloud (không còn tiến trình mồ côi giữ cổng)" '[ -n "$con" ] && ! kill -0 "$con" 2>/dev/null' "con=$con; $out"
 [ -z "$con" ] || kill "$con" 2>/dev/null
 rm -rf "$T"
+# Runner cho hai repo: thư mục riêng, cinema-be giữ chỗ cũ.
+T=$(mktemp -d); tree "$T"
+kho() { echo | DRY_RUN=1 PROJECT=demo bash "$T/gcp/runner-install.sh" "$1" 2>&1; }
+be=$(kho chu/cinema-be); fe=$(kho chu/cinema-fe)
+want "runner-install: cinema-be vẫn ở ~/actions-runner" 'grep -qF "mkdir -p ~/actions-runner && cd ~/actions-runner" <<< "$be" && ! grep -q "actions-runner-cinema" <<< "$be"' "$be"
+want "runner-install: cinema-fe ở ~/actions-runner-cinema-fe, cùng nhãn cinema-gcp" 'grep -qF "mkdir -p ~/actions-runner-cinema-fe && cd ~/actions-runner-cinema-fe" <<< "$fe" && grep -q -- "--url https://github.com/chu/cinema-fe .*--name cinema-node-1 --labels cinema-gcp" <<< "$fe"' "$fe"
+want "runner-install: câu cuối đúng repo, không bảo tick service cho giao diện" 'tail -1 <<< "$fe" | grep -q "chu/cinema-fe" && ! tail -1 <<< "$fe" | grep -q "service"' "$(tail -1 <<< "$fe")"
+for r in cinema-be chu/ /cinema-be a/b/c "chu/x;id" 'chu/$(id)' "chu/a b" "chu/.." "chu/."; do
+  out=$(kho "$r"); rc=$?
+  want "runner-install: từ chối '$r'" '[ $rc != 0 ] && grep -q "không hợp lệ" <<< "$out" && ! grep -q "dry-run" <<< "$out"' "$out"
+done
+rm -rf "$T"
+
+# up.sh chạy hết (mọi bước giả): câu cuối nhắc cả hai repo, backend trước.
+T=$(mktemp -d); tree "$T"; mkdir -p "$T/bin" "$T/monitoring" "$T/ops"
+sed -e 's#https://ACCOUNT_ID\.#https://abc123.#' "$SRC/charts/cinema-data/values-gcp.yaml" > "$T/charts/cinema-data/values-gcp.yaml"
+for f in gcp/network gcp/vms gcp/k3s-install gcp/kubeconfig gcp/tunnel gcp/harden-system monitoring/install ops/install \
+  scripts/apply-secrets scripts/verify-gcp-cluster scripts/verify-postgres scripts/verify-redis bin/helm bin/kubectl; do
+  printf '#!/bin/sh\nexit 0\n' > "$T/$f.sh"; chmod +x "$T/$f.sh"
+done
+mv "$T/bin/helm.sh" "$T/bin/helm"; mv "$T/bin/kubectl.sh" "$T/bin/kubectl"
+out=$(PATH="$T/bin:$PATH" PROJECT=demo IMAGE_REGISTRY= TAG= bash "$T/gcp/up.sh" 2>&1); rc=$?
+cuoi=$(tail -1 <<< "$out")
+want "up.sh: câu cuối nhắc cinema-be trước, cinema-fe sau" '[ $rc = 0 ] && grep -q "cinema-be.*cinema-fe" <<< "$cuoi"' "$out"
+rm -rf "$T"
+
+# verify-gcp-cluster.sh: đồng hồ ba nút. ssh giả chạy đúng lệnh "từ xa" với date/timedatectl giả.
+T=$(mktemp -d); tree "$T"; mkdir -p "$T/bin" "$T/nut"
+cp "$SRC/scripts/verify-gcp-cluster.sh" "$T/scripts/"
+cat > "$T/bin/kubectl" <<'S'
+#!/usr/bin/env bash
+case "$*" in
+  *"get nodes"*) jq -n '{items: [range(1;4) | {metadata: {name: "cinema-node-\(.)", labels: {"node-role.kubernetes.io/etcd": "true"}}, status: {conditions: [{type: "Ready", status: "True"}]}}]}' ;;
+  *"get pods"*) jq -n '{items: [range(1;4) | {spec: {nodeName: "cinema-node-\(.)"}, status: {conditions: [{type: "Ready", status: "True"}]}}]}' ;;
+esac
+S
+cat > "$T/nut/date" <<'S'
+#!/usr/bin/env bash
+jq -n "now + ${SKEW:-0}"
+S
+cat > "$T/nut/timedatectl" <<'S'
+#!/usr/bin/env bash
+[ "$*" = "show -p NTPSynchronized --value" ] && echo "${SYNC:-yes}"
+S
+# TRE: trễ trước khi lệnh chạy trên nút (bắt tay SSH qua IAP); DUOI: trễ sau khi lệnh đã chạy xong.
+cat > "$T/gcp/ssh.sh" <<'S'
+#!/usr/bin/env bash
+vm=$1; shift; n=${vm##*-}
+case "$*" in *curl*) echo 404; exit 0 ;; esac
+skew=SKEW_$n; sync=SYNC_$n; tre=TRE_$n; duoi=DUOI_$n; loi=LOI_$n
+[ -z "${!loi:-}" ] || exit 255
+sleep "${!tre:-0}"
+echo "cảnh báo vặt của gcloud"
+PATH="$(cd "$(dirname "$0")/../nut" && pwd):$PATH" SKEW="${!skew:-0}" SYNC="${!sync:-yes}" bash -c "$*"
+sleep "${!duoi:-0}"
+S
+chmod +x "$T/bin/"* "$T/nut/"* "$T/gcp/ssh.sh"
+dongho() { env "$@" PATH="$T/bin:$PATH" PROJECT=demo bash "$T/scripts/verify-gcp-cluster.sh" 2>&1; }
+ktra() { # ktra <tên> <qua|hong> <chuỗi phải có> <biến…>
+  local ten=$1 mong=$2 co=$3; shift 3
+  out=$(dongho X=1 "$@"); rc=$?
+  if [ "$mong" = qua ]; then want "$ten" '[ $rc = 0 ] && grep -q "^PASS" <<< "$out" && grep -q "đồng hồ" <<< "$out"' "$out"
+  else want "$ten" '[ $rc != 0 ] && grep -q "^FAIL: .*$co" <<< "$out" && ! grep -q "^PASS" <<< "$out"' "$out"; fi
+}
+ktra "đồng hồ: ba nút khớp ⇒ qua" qua -
+ktra "đồng hồ: SSH chậm trước khi lệnh chạy không bị tính là lệch" qua - TRE_2=2
+ktra "đồng hồ: SSH chậm sau khi lệnh chạy không bị tính là lệch" qua - DUOI_2=3
+ktra "đồng hồ: lệch 0,4 giây ⇒ qua" qua - SKEW_2=0.4
+ktra "đồng hồ: một nút nhanh 3 giây ⇒ FAIL có tên nút" hong "cinema-node-2" SKEW_2=3
+ktra "đồng hồ: một nút chậm 3 giây ⇒ FAIL có tên nút" hong "cinema-node-3" SKEW_3=-3
+ktra "đồng hồ: lệch nhau 1,4 giây (hai phía) ⇒ FAIL" hong "lệch" SKEW_1=0.7 SKEW_3=-0.7
+ktra "đồng hồ: chưa đồng bộ NTP ⇒ FAIL có tên nút" hong "cinema-node-3.*NTPSynchronized=no" SYNC_3=no
+ktra "đồng hồ: không SSH được ⇒ FAIL có tên nút" hong "cinema-node-2" LOI_2=1
+rm -rf "$T"
 exit $fail

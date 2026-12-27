@@ -85,4 +85,66 @@ missing() { while read -r k; do grep -qF "$k" <<< "$CF" || echo "$k"; done; }
 check "CLOUDFLARE.md chỉ chỗ điền mọi ô <NGUOI_DUNG_DIEN> của secrets/gcp.env" '! grep "<NGUOI_DUNG_DIEN>" "$ROOT/secrets/gcp.env.example" | cut -d= -f1 | missing | grep -q .'
 check "CLOUDFLARE.md không bảo sửa ops/.env (ops/install.sh tự sinh từ secrets/gcp.env)" '! grep -q "ops/\.env" <<< "$CF"'
 check "ops/install.sh chỉ đọc khóa có trong secrets/gcp.env.example" '! grep -o "kv [^)]*" "$ROOT/ops/install.sh" | cut -d" " -f2 | while read -r k; do grep -qF "$k=" "$ROOT/secrets/gcp.env.example" || echo "$k"; done | grep -q .'
+# set-domain.sh trên cây tạm: sửa values GCP của cả cinema-be và cinema-fe.
+W="$TMP/sd"
+dom_tree() { # dom_tree <thư mục> <repo…>
+  local d=$1 r; shift; mkdir -p "$d/cinema-infra/scripts"; cp "$ROOT/scripts/set-domain.sh" "$d/cinema-infra/scripts/"
+  for r in "$@"; do mkdir -p "$d/$r/deploy/values/gcp"; printf 'hosts: [admin.DOMAIN, "*.DOMAIN"]\n' > "$d/$r/deploy/values/gcp/a.yaml"; printf 'replicas: 2\n' > "$d/$r/deploy/values/gcp/b.yaml"; done
+}
+dom() { bash "$1/cinema-infra/scripts/set-domain.sh" rapviet.vn 2>&1; }
+dom_tree "$W/du" cinema-be cinema-fe
+out=$(dom "$W/du"); rc=$?
+check "set-domain: sửa cả cinema-be và cinema-fe" '[ $rc = 0 ] && grep -qF "[admin.rapviet.vn, \"*.rapviet.vn\"]" "$W/du/cinema-be/deploy/values/gcp/a.yaml" && grep -qF "[admin.rapviet.vn, \"*.rapviet.vn\"]" "$W/du/cinema-fe/deploy/values/gcp/a.yaml"'
+cp -R "$W/du" "$W/du-truoc"; out=$(dom "$W/du"); rc=$?
+check "set-domain: chạy lần hai không đổi gì" '[ $rc = 0 ] && grep -q rapviet "$W/du/cinema-fe/deploy/values/gcp/a.yaml" && diff -r "$W/du-truoc" "$W/du" >/dev/null'
+for thieu in cinema-fe cinema-be; do
+  con=cinema-be; [ $thieu = cinema-be ] && con=cinema-fe
+  dom_tree "$W/thieu-$thieu" "$con"
+  out=$(dom "$W/thieu-$thieu"); rc=$?
+  check "set-domain: thiếu $thieu ⇒ dừng, không repo nào bị sửa" '[ $rc != 0 ] && grep -q "$thieu" <<< "$out" && grep -q DOMAIN "$W/thieu-$thieu/$con/deploy/values/gcp/a.yaml"'
+done
+
+# rotate-secrets.sh trên file giả; lệnh ngoài bị bọc lại để ghi argv.
+R="$TMP/rot"; mkdir -p "$R/bin" "$R/d"
+for c in sed awk grep cat mv cp tee perl env openssl mktemp; do
+  real=$(command -v $c)
+  printf '#!/bin/sh\nprintf "%%s\\n" "%s $*" >> "%s/argv"\nexec "%s" "$@"\n' $c "$R" "$real" > "$R/bin/$c"
+done
+chmod +x "$R/bin/"*
+F="$R/d/s.env"
+mau() { # mau <B> <PW> <DUP> — nội dung file, dòng cuối không xuống dòng
+  printf '%s\n' '# chú thích a.B=khong-doi' 'a.@type=kubernetes.io/basic-auth' "a.B=$1" 'a.BB=GIA-BB' 'aXB=GIA-X' \
+    'a.EQ=x=y=z' 'a.SP=  hai  khoang  ' 'a.BS=c:\moi\t' "p.PW=$2" "a.DUP=$3" '' "a.DUP=$3"
+  printf '%s' 'z.CUOI=khong-xuong-dong'
+}
+moi() { mau GIA-cu-B 'GIA=cu=PW' GIA-cu-DUP > "$F"; chmod 600 "$F"; : > "$R/argv"; }
+rot() { PATH="$R/bin:$PATH" bash "$ROOT/scripts/rotate-secrets.sh" "$@" 2>&1; }
+val() { grep "^$1=" "$F" | head -1 | cut -d= -f2-; }
+sach() { [ "$(ls -A "$R/d")" = s.env ]; }
+nguyen() { mau GIA-cu-B 'GIA=cu=PW' GIA-cu-DUP | cmp -s - "$F" && sach; }
+quyen() { [ "$(ls -l "$F" | cut -c1-10)" = -rw------- ]; }
+moi; out=$(rot "$F" a.B p.PW); rc=$?
+B=$(val a.B); PW=$(val p.PW)
+check "rotate-secrets: đúng khóa đổi sang 48 ký tự hex, mỗi khóa một giá trị" '[ $rc = 0 ] && grep -qxE "[0-9a-f]{48}" <<< "$B" && grep -qxE "[0-9a-f]{48}" <<< "$PW" && [ "$B" != "$PW" ]'
+check "rotate-secrets: dòng khác giữ nguyên từng byte (chú thích, @type, dấu =, khoảng trắng, \\, dòng cuối)" '[ $rc = 0 ] && mau "$B" "$PW" GIA-cu-DUP | cmp -s - "$F"'
+check "rotate-secrets: chỉ in tên khóa, không in giá trị cũ lẫn mới" 'grep -q "a\.B" <<< "$out" && grep -q "p\.PW" <<< "$out" && ! grep -qF -e GIA -e "$B" -e "$PW" <<< "$out"'
+check "rotate-secrets: giá trị không nằm trên argv của lệnh nào" 'grep -q "^mv " "$R/argv" && ! grep -qF -e GIA -e "$B" -e "$PW" "$R/argv"'
+check "rotate-secrets: file tạm cùng thư mục rồi đổi tên; quyền vẫn 600, không sót file" 'grep -q "^mv .*$R/d/[^ ]* $F$" "$R/argv" && quyen && sach'
+moi; out=$(rot "$F" a.DUP); rc=$?
+D=$(val a.DUP)
+check "rotate-secrets: khóa trùng hai dòng ⇒ cả hai cùng một giá trị mới" '[ $rc = 0 ] && grep -qxE "[0-9a-f]{48}" <<< "$D" && mau GIA-cu-B "GIA=cu=PW" "$D" | cmp -s - "$F"'
+for k in khong.CO 'a.*' 'a.?' 'a_B' 'a.' '@type'; do
+  moi; out=$(rot "$F" a.B "$k"); rc=$?
+  check "rotate-secrets: khóa lạ '$k' ⇒ thoát 1, file không đổi" '[ $rc = 1 ] && grep -qF -- "$k" <<< "$out" && nguyen'
+done
+moi; out=$(rot "$F" a.B=GIA-go-nham); rc=$?
+check "rotate-secrets: gõ nhầm KHÓA=giá trị ⇒ thoát 1, không in lại giá trị" '[ $rc = 1 ] && grep -q "SECRET.KEY" <<< "$out" && ! grep -q GIA-go-nham <<< "$out" && nguyen'
+moi; cp "$R/bin/mv" "$R/mv.that"
+printf '#!/bin/sh\nls -l "$1" | cut -c1-10 > "%s/quyen-tam"\nexit 9\n' "$R" > "$R/bin/mv"
+out=$(rot "$F" a.B); rc=$?
+check "rotate-secrets: đổi tên lỗi ⇒ file giữ nguyên, file tạm (600) tự xóa" '[ $rc != 0 ] && [ "$(cat "$R/quyen-tam")" = -rw------- ] && nguyen'
+cp "$R/mv.that" "$R/bin/mv"
+moi; printf '#!/bin/sh\nexit 3\n' > "$R/bin/openssl"
+out=$(rot "$F" a.B); rc=$?
+check "rotate-secrets: openssl lỗi ⇒ file giữ nguyên" '[ -f "$ROOT/scripts/rotate-secrets.sh" ] && [ $rc != 0 ] && nguyen'
 exit $fail

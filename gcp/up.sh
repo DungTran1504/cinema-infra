@@ -39,4 +39,4 @@ if [ -n "${IMAGE_REGISTRY:-}" ] && [ -n "${TAG:-}" ]; then
 else
   echo "Bước cuối: deploy 4 service — GitHub → Actions → deploy → Run workflow (env gcp, tick 4 service), hoặc chạy lại với IMAGE_REGISTRY=ghcr.io/<owner> TAG=<12 ký tự SHA>"
 fi
-echo "cụm GCP sẵn sàng"
+echo "cụm GCP sẵn sàng. Deploy trên GitHub → Actions → deploy (env gcp): cinema-be trước, rồi cinema-fe; mỗi repo một runner (gcp/runner-install.sh <owner>/<repo>), xem gcp/RUNBOOK.md mục 1"
