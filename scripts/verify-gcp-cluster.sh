@@ -18,11 +18,6 @@ spread() { # spread <nhãn> → số nút khác nhau đang chạy pod Ready
 [ "$(spread app.kubernetes.io/name=traefik)" = 3 ] || fail "Traefik không trải đủ 3 nút"
 [ "$(spread k8s-app=kube-dns)" = 3 ] || fail "CoreDNS không trải đủ 3 nút"
 
-for ip in 10.10.0.11 10.10.0.12 10.10.0.13; do
-  code=$("$ROOT/gcp/ssh.sh" cinema-ops "curl -s -o /dev/null -w '%{http_code}' http://$ip:30080/" | tail -1)
-  [ "$code" = 404 ] || fail "NodePort $ip:30080 trả $code (mong 404 của Traefik)"
-done
-
 # Lời gọi nội bộ cũ hơn 4 giây bị từ chối ⇒ đồng hồ các nút phải khớp.
 # Mỗi nút in giờ ngay trước khi trả lời, máy này ghi giờ lúc dòng đó về: độ trễ bắt tay SSH không tính vào.
 clocks=""
@@ -41,4 +36,9 @@ skew=$(jq -Rrn '[inputs | select(length > 0) | split(" ") | {n: .[0], o: (.[1] |
     else "đồng hồ lệch nhau \($spread * 10 | round / 10) giây, lệch nhất: \(max_by((.o - $mid) | fabs).n)" end' <<< "$clocks")
 [ -z "$skew" ] || fail "$skew"
 echo "đồng hồ ba nút khớp"
+for ip in 10.10.0.11 10.10.0.12 10.10.0.13; do
+  code=$("$ROOT/gcp/ssh.sh" cinema-ops "curl -s -o /dev/null -w '%{http_code}' http://$ip:30080/" | tail -1) \
+    || fail "không gọi được $ip:30080 từ cinema-ops (VM4 đang tắt?)"
+  [ "$code" = 404 ] || fail "NodePort $ip:30080 trả $code (mong 404 của Traefik)"
+done
 echo PASS

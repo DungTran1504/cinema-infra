@@ -2,6 +2,8 @@
 
 Cổng vào duy nhất từ internet là Cloudflare Tunnel: cloudflared trong cụm **kết nối ra** Cloudflare, VM không mở cổng web nào (spec §5, §12).
 
+Tên menu của Cloudflare hay đổi: không thấy đúng đường dẫn ghi dưới đây thì gõ tên cài đặt vào ô tìm kiếm của bảng điều khiển.
+
 ## 1. Tên miền
 
 1. Mua tên miền (~1–2 USD năm đầu). Ký hiệu bên dưới: `<domain>`.
@@ -32,11 +34,11 @@ Cổng vào duy nhất từ internet là Cloudflare Tunnel: cloudflared trong c�
 1. Zero Trust → Access → Applications → Add an application → **Self-hosted**, tên `cinema-chaos`.
 2. Application domain: Subdomain `pay`, Domain `<domain>`, **Path `admin`** (gồm mọi đường dẫn bên dưới). Bỏ trống Path thì khách không trả tiền được.
 3. Policy Allow theo email của bạn, như Grafana. Session Duration: 24 giờ (đặt cả cho `grafana.<domain>`).
-4. Kiểm ở cửa sổ ẩn danh:
+4. Kiểm ở cửa sổ ẩn danh (kiểm sau khi deploy; trước đó chỉ thấy trang lỗi tunnel):
    - `https://pay.<domain>/admin/chaos` và `https://pay.<domain>/admin/api/chaos` phải gặp trang đăng nhập Access.
    - `https://pay.<domain>/pay/x` thì không: cổng trả lời "Không tìm thấy giao dịch".
 5. Thêm một ứng dụng **Self-hosted** nữa, tên `cinema-platform`: Subdomain `platform`, Domain `<domain>`, bỏ trống Path, cùng policy, 24 giờ. Trang này tạo và khóa được mọi rạp. Access chỉ che trang: API của nó vẫn gọi được qua tên miền khác nếu ai có mật khẩu của bạn.
-6. Kiểm: `https://platform.<domain>` ở cửa sổ ẩn danh gặp trang đăng nhập Access; `https://admin.<domain>` thì không (nhân viên rạp phải vào được).
+6. Kiểm (sau khi deploy): `https://platform.<domain>` ở cửa sổ ẩn danh gặp trang đăng nhập Access; `https://admin.<domain>` thì không (nhân viên rạp phải vào được).
 
 Phiên Access hết hạn khi đang mở `platform.<domain>`: trang báo mất mạng. Tải lại trang rồi đăng nhập Access lại.
 

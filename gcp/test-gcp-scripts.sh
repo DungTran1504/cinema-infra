@@ -12,12 +12,19 @@ tree() { # tree <thư mục> — bản sao tối thiểu của cinema-infra
   printf '#!/usr/bin/env bash\necho "MẠNG ĐƯỢC GỌI"; exit 7\n' > "$1/gcp/network.sh"; chmod +x "$1/gcp/network.sh"
 }
 
+values() { # values <thư mục cha> <miền cinema-be> <miền cinema-fe>
+  mkdir -p "$1/cinema-be/deploy/values/gcp" "$1/cinema-fe/deploy/values/gcp"
+  printf '  hosts: [admin.%s, "*.%s"]\n' "$2" "$2" > "$1/cinema-be/deploy/values/gcp/core-api.yaml"
+  printf '  hosts: [admin.%s]\n' "$3" > "$1/cinema-fe/deploy/values/gcp/cinema-admin.yaml"
+}
+cay() { local w; w=$(mktemp -d); tree "$w/cinema-infra"; values "$w" rapviet.vn rapviet.vn; echo "$w/cinema-infra"; }
+
 # I1: endpoint R2 đã điền thì up.sh đi tiếp, dù comment vẫn có chữ ACCOUNT_ID.
-T=$(mktemp -d); tree "$T"
+T=$(cay)
 sed -i '' 's#https://ACCOUNT_ID\.#https://abc123.#' "$T/charts/cinema-data/values-gcp.yaml"
 out=$(PROJECT=demo bash "$T/gcp/up.sh" 2>&1)
 want "up.sh đi tiếp khi endpoint R2 đã điền" 'grep -q "MẠNG ĐƯỢC GỌI" <<< "$out"' "$out"
-T2=$(mktemp -d); tree "$T2"
+T2=$(cay)
 out=$(PROJECT=demo bash "$T2/gcp/up.sh" 2>&1)
 want "up.sh dừng khi endpoint R2 còn ACCOUNT_ID" 'grep -q "chưa điền ACCOUNT_ID" <<< "$out" && ! grep -q "MẠNG ĐƯỢC GỌI" <<< "$out"' "$out"
 
@@ -148,6 +155,11 @@ T2=$(mktemp -d); tree "$T2"; runner_vm "$T2"
 out=$(SHA_FAIL=1 runner "$T2"); rc=$?
 want "runner-install: sha256 sai ⇒ dừng, không giải nén, không cấu hình" '[ $rc != 0 ] && ! grep -qE "^(tar|config) " "$T2/vm/argv"' "$out"
 rm -rf "$T" "$T2"
+T=$(mktemp -d); tree "$T"; runner_vm "$T"
+o1=$(runner "$T"); r1=$?
+o2=$(printf 'REG-TOKEN\n' | PATH="$T/vm/bin:$PATH" PROJECT=demo bash "$T/gcp/runner-install.sh" owner/cinema-fe 2>&1); r2=$?
+want "runner-install: hai repo trên cùng VM ⇒ mỗi repo một lần cấu hình và cài dịch vụ" '[ $r1 = 0 ] && [ $r2 = 0 ] && [ "$(grep -c "^config " "$T/vm/argv")" = 2 ] && [ "$(grep -c "^svc install" "$T/vm/argv")" = 2 ] && [ -f "$T/vm/home/actions-runner/.service" ] && [ -f "$T/vm/home/actions-runner-cinema-fe/.service" ]' "$o1; $o2"
+rm -rf "$T"
 # M9: gcloud là script bọc (tiến trình con giữ cổng 16443) ⇒ tunnel.sh stop phải giết cả nhóm tiến trình.
 T=$(mktemp -d); mkdir -p "$T/bin" "$T/home"
 printf '#!/usr/bin/env bash\nsleep 300 &\necho $! > "$HOME/con.pid"\nwait\n' > "$T/bin/gcloud"
@@ -175,7 +187,7 @@ done
 rm -rf "$T"
 
 # up.sh chạy hết (mọi bước giả): câu cuối nhắc cả hai repo, backend trước.
-T=$(mktemp -d); tree "$T"; mkdir -p "$T/bin" "$T/monitoring" "$T/ops"
+T=$(cay); mkdir -p "$T/bin" "$T/monitoring" "$T/ops"
 sed -e 's#https://ACCOUNT_ID\.#https://abc123.#' "$SRC/charts/cinema-data/values-gcp.yaml" > "$T/charts/cinema-data/values-gcp.yaml"
 for f in gcp/network gcp/vms gcp/k3s-install gcp/kubeconfig gcp/tunnel gcp/harden-system monitoring/install ops/install \
   scripts/apply-secrets scripts/verify-gcp-cluster scripts/verify-postgres scripts/verify-redis bin/helm bin/kubectl; do
@@ -185,6 +197,14 @@ mv "$T/bin/helm.sh" "$T/bin/helm"; mv "$T/bin/kubectl.sh" "$T/bin/kubectl"
 out=$(PATH="$T/bin:$PATH" PROJECT=demo IMAGE_REGISTRY= TAG= bash "$T/gcp/up.sh" 2>&1); rc=$?
 cuoi=$(tail -1 <<< "$out")
 want "up.sh: câu cuối nhắc cinema-be trước, cinema-fe sau" '[ $rc = 0 ] && grep -q "cinema-be.*cinema-fe" <<< "$cuoi"' "$out"
+want "up.sh: không gợi ý một TAG chung cho cả bốn dịch vụ" '! grep -q "TAG=" <<< "$out"' "$out"
+# Tên miền chưa điền hoặc lệch ⇒ dừng trước bước tạo tài nguyên đầu tiên (network.sh).
+for ca in "DOMAIN rapviet.vn" "rapviet.vn DOMAIN" "rapviet.vn rapvet.vn"; do
+  values "$T/.." ${ca% *} ${ca#* }
+  printf '#!/bin/sh\necho "MẠNG ĐƯỢC GỌI"; exit 7\n' > "$T/gcp/network.sh"
+  out=$(PATH="$T/bin:$PATH" PROJECT=demo bash "$T/gcp/up.sh" 2>&1); rc=$?
+  want "up.sh: values be/fe = $ca ⇒ dừng trước khi tạo tài nguyên" '[ $rc != 0 ] && grep -q "set-domain" <<< "$out" && ! grep -q "MẠNG ĐƯỢC GỌI" <<< "$out"' "$out"
+done
 rm -rf "$T"
 
 # verify-gcp-cluster.sh: đồng hồ ba nút. ssh giả chạy đúng lệnh "từ xa" với date/timedatectl giả.
@@ -199,7 +219,7 @@ esac
 S
 cat > "$T/nut/date" <<'S'
 #!/usr/bin/env bash
-jq -n "now + ${SKEW:-0}"
+[ "$*" = "+%s.%N" ] && jq -n "now + ${SKEW:-0}"
 S
 cat > "$T/nut/timedatectl" <<'S'
 #!/usr/bin/env bash
@@ -209,9 +229,9 @@ S
 cat > "$T/gcp/ssh.sh" <<'S'
 #!/usr/bin/env bash
 vm=$1; shift; n=${vm##*-}
-case "$*" in *curl*) echo 404; exit 0 ;; esac
 skew=SKEW_$n; sync=SYNC_$n; tre=TRE_$n; duoi=DUOI_$n; loi=LOI_$n
 [ -z "${!loi:-}" ] || exit 255
+case "$*" in *curl*) echo 404; exit 0 ;; esac
 sleep "${!tre:-0}"
 echo "cảnh báo vặt của gcloud"
 PATH="$(cd "$(dirname "$0")/../nut" && pwd):$PATH" SKEW="${!skew:-0}" SYNC="${!sync:-yes}" bash -c "$*"
@@ -234,5 +254,7 @@ ktra "đồng hồ: một nút chậm 3 giây ⇒ FAIL có tên nút" hong "cine
 ktra "đồng hồ: lệch nhau 1,4 giây (hai phía) ⇒ FAIL" hong "lệch" SKEW_1=0.7 SKEW_3=-0.7
 ktra "đồng hồ: chưa đồng bộ NTP ⇒ FAIL có tên nút" hong "cinema-node-3.*NTPSynchronized=no" SYNC_3=no
 ktra "đồng hồ: không SSH được ⇒ FAIL có tên nút" hong "cinema-node-2" LOI_2=1
+ktra "đồng hồ: VM4 tắt vẫn kiểm được đồng hồ" hong "cinema-node-2" LOI_ops=1 SKEW_2=5
+ktra "VM4 tắt, đồng hồ khớp ⇒ FAIL nói rõ VM4" hong "VM4" LOI_ops=1
 rm -rf "$T"
 exit $fail

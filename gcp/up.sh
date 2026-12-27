@@ -6,6 +6,13 @@ source "$(dirname "$0")/config.sh"
 kc() { kubectl --context cinema-gcp "$@"; }
 grep -q '<NGUOI_DUNG_DIEN>' "$ROOT/secrets/gcp.env" && { echo "secrets/gcp.env còn ô <NGUOI_DUNG_DIEN> (xem gcp/CLOUDFLARE.md)"; exit 1; }
 grep -q 'https://ACCOUNT_ID\.' "$ROOT/charts/cinema-data/values-gcp.yaml" && { echo "charts/cinema-data/values-gcp.yaml chưa điền ACCOUNT_ID của R2"; exit 1; }
+# Quên set-domain.sh thì tới ops/install.sh mới dừng, khi máy đã chạy ⇒ kiểm ngay đây.
+ten() { sed 's/#.*//' "$1" 2>/dev/null | grep -o 'admin\.[A-Za-z0-9.-]*' | head -1 | sed 's/^admin\.//' || true; }
+be="$ROOT/../cinema-be/deploy/values/gcp"; fe="$ROOT/../cinema-fe/deploy/values/gcp"
+con=$(cat "$be"/*.yaml "$fe"/*.yaml 2>/dev/null | sed 's/#.*//' | grep -c DOMAIN || true)
+mien_be=$(ten "$be/core-api.yaml"); mien_fe=$(ten "$fe/cinema-admin.yaml")
+[ "$con" = 0 ] && [ -n "$mien_be" ] && [ "$mien_be" = "$mien_fe" ] \
+  || { echo "values GCP chưa đúng tên miền (cinema-be: '$mien_be', cinema-fe: '$mien_fe', còn $con dòng DOMAIN): chạy scripts/set-domain.sh <domain>"; exit 1; }
 [ -f "$ROOT/secrets/gcp-jwt/private.pem" ] || "$ROOT/scripts/gen-jwt.sh"
 
 "$ROOT/gcp/network.sh"
@@ -37,6 +44,6 @@ if [ -n "${IMAGE_REGISTRY:-}" ] && [ -n "${TAG:-}" ]; then
     KUBE_CONTEXT=cinema-gcp "$ROOT/../cinema-be/deploy/deploy.sh" "$s" "$TAG" gcp
   done
 else
-  echo "Bước cuối: deploy 4 service — GitHub → Actions → deploy → Run workflow (env gcp, tick 4 service), hoặc chạy lại với IMAGE_REGISTRY=ghcr.io/<owner> TAG=<12 ký tự SHA>"
+  echo "Bước cuối: deploy 4 service — GitHub → Actions → deploy → Run workflow (env gcp, tick 4 service)"
 fi
 echo "cụm GCP sẵn sàng. Deploy trên GitHub → Actions → deploy (env gcp): cinema-be trước, rồi cinema-fe; mỗi repo một runner (gcp/runner-install.sh <owner>/<repo>), xem gcp/RUNBOOK.md mục 1"

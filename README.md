@@ -30,7 +30,14 @@ Tên miền: `<slug>.cinema.localhost:8088`, `admin.cinema.localhost:8088`, `pay
 
 - Không nằm trong git, không nằm trong GitHub. Giá trị gốc ở `secrets/k3d.env` (chép từ `secrets/k3d.env.example`, quyền 600).
 - `scripts/apply-secrets.sh secrets/k3d.env` tạo/cập nhật Secret trong namespace `cinema` (chạy lại bao nhiêu lần cũng được).
-- Sinh lại mật khẩu trong file env mà không in ra: `scripts/rotate-secrets.sh <file> <SECRET.KEY>…`, rồi `apply-secrets.sh` lại.
+- Sinh lại mật khẩu trong file env mà không in ra: `scripts/rotate-secrets.sh <file> <SECRET.KEY>…` (chỉ mật khẩu và token tự đặt). Cụm đang chạy thì còn phải đẩy Secret vào đúng cụm rồi khởi động lại dịch vụ dùng khóa đó, vì pod chỉ đọc Secret lúc khởi động:
+
+  ```bash
+  KUBE_CONTEXT=cinema-gcp scripts/apply-secrets.sh secrets/gcp.env      # k3d: KUBE_CONTEXT=k3d-cinema … secrets/k3d.env
+  kubectl --context cinema-gcp -n cinema rollout restart deploy/payment-mock   # paymock-admin; booking-qr → booking-service; cinema-internal → cả bốn
+  ```
+
+  Khóa `pg-*` và `_grafana.ADMIN_PASSWORD` còn được lưu trong Postgres, Grafana; `_k3s.K3S_TOKEN` nằm trong cụm: các lệnh trên không đổi được chúng, chỉ sinh lại trước khi dựng cụm.
 - Token đọc GHCR: `GHCR_USER=… GHCR_TOKEN=… scripts/ghcr-secret.sh` (token classic, chỉ `read:packages`).
 
 ## Runner tự host

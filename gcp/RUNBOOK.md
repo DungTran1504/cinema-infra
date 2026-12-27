@@ -5,7 +5,7 @@ Spec §12, §17. Mọi lệnh chạy từ thư mục `cinema-infra/` trên máy 
 ## 0. Trước khi dựng (một lần)
 
 1. Cài `gcloud` (`brew install --cask gcloud-cli`), `gcloud auth login`, `gcloud config set project <id>`; bật Compute Engine API và IAP API. Xem số dư, ngày hết tín dụng và hạn mức vùng `asia-southeast1`: 8 vCPU (3×2 + 2; gói dùng thử thường chặn đúng ở 8), 4 IP ngoài, 180 GB đĩa — spec §19.
-2. Tên miền (tắt tự gia hạn) + Cloudflare + R2: làm theo `gcp/CLOUDFLARE.md`, gồm mục 6 `Cài đặt trang`; điền `secrets/gcp.env` (chép từ `secrets/gcp.env.example`, ô `<rand>` = `openssl rand -hex 24`), `charts/cinema-data/values-gcp.yaml` (`ACCOUNT_ID`).
+2. Trước hết chép `secrets/gcp.env.example` thành `secrets/gcp.env` (đã có `gcp.env` thì không chép: đè là mất token), ô `<rand>` = `openssl rand -hex 24`. Rồi tên miền (tắt tự gia hạn) + Cloudflare + R2: làm theo `gcp/CLOUDFLARE.md`, gồm mục 6 `Cài đặt trang`, dán token và khóa vào `gcp.env`; điền `charts/cinema-data/values-gcp.yaml` (`ACCOUNT_ID`).
 3. `scripts/gen-jwt.sh` (khóa JWT riêng cho GCP), `scripts/set-domain.sh <domain>` (sửa `cinema-be` và `cinema-fe`; mở PR và merge trước khi deploy, workflow đọc values từ repo).
 4. Sinh lại hai mật khẩu đã lộ (script không in giá trị nào):
 
@@ -27,7 +27,7 @@ Thứ tự bên trong: mạng → 4 VM → k3s HA → kubeconfig + đường h�
 Deploy lần đầu, backend trước rồi giao diện:
 
 1. Cài hai runner (mỗi repo một cái, cùng nằm trên node-1): `gcp/runner-install.sh <owner>/cinema-be`, rồi `gcp/runner-install.sh <owner>/cinema-fe`. Token lấy ở repo → Settings → Actions → Runners → New self-hosted runner, dán khi script hỏi.
-2. `cinema-be` → Actions → **deploy** → Run workflow (env `gcp`, tick 4 service, để trống tag = bản mới nhất); hoặc `IMAGE_REGISTRY=ghcr.io/<owner> TAG=<sha12> gcp/up.sh`.
+2. `cinema-be` → Actions → **deploy** → Run workflow (env `gcp`, tick 4 service, để trống tag = bản mới nhất). Workflow tìm tag riêng cho từng dịch vụ.
 3. `cinema-fe` → Actions → **deploy** → `booking-web`, rồi `cinema-admin`, rồi `platform-admin`, mỗi app một lần chạy. Image không kéo được thì đặt ba gói `cinema-fe-*` thành public.
 
 Kiểm: `scripts/verify-gcp-cluster.sh`, `KUBE_CONTEXT=cinema-gcp scripts/verify-postgres.sh`, `… verify-redis.sh quick`, smoke qua tên miền thật (tạo một rạp thử rồi khóa lại):
@@ -35,6 +35,15 @@ Kiểm: `scripts/verify-gcp-cluster.sh`, `KUBE_CONTEXT=cinema-gcp scripts/verify
 ```bash
 ../cinema-be/deploy/smoke-cluster.sh gcp
 ```
+
+Sau khi deploy giao diện: nạp hai rạp mẫu (chạy lại được), rồi kiểm đường vào của ba app và Access:
+
+```bash
+../cinema-fe/deploy/seed-cluster.sh gcp
+ACCESS=1 ../cinema-fe/deploy/smoke-web.sh https <domain> may-xanh
+```
+
+Có dòng `DỪNG LẠI` thì trang nền tảng hoặc nút vặn sự cố đang mở ra internet. Xong quay lại hai phép kiểm Access ở `CLOUDFLARE.md` mục 4 (bước 4 và 6).
 
 Sao lưu đầu tiên: ScheduledBackup có `immediate: true` nên CNPG chụp base backup ngay khi dựng. Khoảng 10 phút sau `up.sh` chạy `scripts/verify-backup.sh`; FAIL vì chưa có bản nào thì xem `kubectl --context cinema-gcp -n cinema get backups.postgresql.cnpg.io` và tạo tay một bản (mục 3).
 
@@ -82,7 +91,7 @@ EOF
 | Pod `ImagePullBackOff` | secret `ghcr-pull` thiếu/hết hạn: `KUBE_CONTEXT=cinema-gcp GHCR_USER=… GHCR_TOKEN=… scripts/ghcr-secret.sh` |
 | Grafana không có số liệu | VM4 tắt hoặc Alloy không tới `10.10.0.20`: `gcp/power.sh start ops`, `kubectl -n monitoring logs ds/alloy` |
 | Sau khi k3s khởi động lại CoreDNS về 1 bản | chạy lại `gcp/harden-system.sh` (nếu lặp lại: chuyển sang `--disable coredns` + tự cài) |
-| Tạo hoặc khóa rạp báo lỗi, log có `Bỏ lời gọi nội bộ gửi từ` | đồng hồ các nút lệch (lời gọi nội bộ cũ hơn 4 giây bị từ chối): `scripts/verify-gcp-cluster.sh` báo nút nào; `gcp/ssh.sh <nút> 'timedatectl'` |
+| Tạo hoặc khóa rạp báo lỗi, log có `Bỏ lời gọi nội bộ gửi từ` | đồng hồ các nút lệch (lời gọi nội bộ cũ hơn 4 giây bị từ chối): `scripts/verify-gcp-cluster.sh` báo nút nào; chữa: `gcp/ssh.sh <nút> 'sudo systemctl restart chrony'`, chờ một phút rồi chạy lại script. Không có dịch vụ tên `chrony` thì tìm tên: `gcp/ssh.sh <nút> 'systemctl list-units --type=service' \| grep -Ei 'chrony\|timesync\|ntp'` |
 | Rạp mới tạo không mở được, các tên khác vẫn chạy | tunnel không nhận `*` (`CLOUDFLARE.md` mục 2): mỗi rạp mới thêm tay một Public Hostname `<rạp>` |
 
 ## 5. Triển khai và quay lui
@@ -121,7 +130,7 @@ Tắt các chế độ thí nghiệm trong `cinema-be/deploy/values/gcp/` (qua P
 
 Kiểm: `https://pay.<domain>/admin/chaos` trả 404 (sau khi qua Access); `curl -X POST "https://pay.<domain>/api/payments/x/simulate?result=success"` trả 404 với câu "Không bật chế độ giả lập". Giữ nguyên ứng dụng Access.
 
-Gỡ luôn `X-Robots-Tag` để máy tìm kiếm thấy trang: xóa dòng đó ở `cinema-fe/deploy/nginx/security-headers.conf` (qua PR), đợi CI build image, rồi deploy lại ba app. `curl -sI https://<domain>/` không còn header này.
+Gỡ luôn `X-Robots-Tag` để máy tìm kiếm thấy trang: xóa dòng đó ở `cinema-fe/deploy/nginx/security-headers.conf` cùng dòng kiểm `X-Robots-Tag` ở `cinema-fe/deploy/test-image.sh` (cùng một PR, thiếu thì CI đỏ, không có image), đợi CI build image, rồi deploy lại ba app. `curl -sI https://<domain>/` không còn header này.
 
 `payment-mock` là cổng giả: khách bấm "Thanh toán thành công" là có vé. Bán thật thì phải nối cổng thanh toán thật trước.
 

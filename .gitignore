@@ -2,3 +2,5 @@ secrets/*.env
 *.key
 secrets/gcp-jwt/
 ops/.env
+# File tạm của rotate-secrets.sh, còn lại nếu tiến trình bị giết giữa chừng.
+secrets/.rotate.*

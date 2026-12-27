@@ -89,20 +89,36 @@ check "ops/install.sh chỉ đọc khóa có trong secrets/gcp.env.example" '! g
 W="$TMP/sd"
 dom_tree() { # dom_tree <thư mục> <repo…>
   local d=$1 r; shift; mkdir -p "$d/cinema-infra/scripts"; cp "$ROOT/scripts/set-domain.sh" "$d/cinema-infra/scripts/"
-  for r in "$@"; do mkdir -p "$d/$r/deploy/values/gcp"; printf 'hosts: [admin.DOMAIN, "*.DOMAIN"]\n' > "$d/$r/deploy/values/gcp/a.yaml"; printf 'replicas: 2\n' > "$d/$r/deploy/values/gcp/b.yaml"; done
+  for r in "$@"; do mkdir -p "$d/$r/deploy/values/gcp"; local a=core-api; [ "$r" = cinema-fe ] && a=cinema-admin
+    printf '  hosts: [admin.DOMAIN, "*.DOMAIN"]\n' > "$d/$r/deploy/values/gcp/$a.yaml"; printf 'replicas: 2\n' > "$d/$r/deploy/values/gcp/b.yaml"; done
 }
 dom() { bash "$1/cinema-infra/scripts/set-domain.sh" rapviet.vn 2>&1; }
 dom_tree "$W/du" cinema-be cinema-fe
 out=$(dom "$W/du"); rc=$?
-check "set-domain: sửa cả cinema-be và cinema-fe" '[ $rc = 0 ] && grep -qF "[admin.rapviet.vn, \"*.rapviet.vn\"]" "$W/du/cinema-be/deploy/values/gcp/a.yaml" && grep -qF "[admin.rapviet.vn, \"*.rapviet.vn\"]" "$W/du/cinema-fe/deploy/values/gcp/a.yaml"'
+check "set-domain: sửa cả cinema-be và cinema-fe" '[ $rc = 0 ] && grep -qF "[admin.rapviet.vn, \"*.rapviet.vn\"]" "$W/du/cinema-be/deploy/values/gcp/core-api.yaml" && grep -qF "[admin.rapviet.vn, \"*.rapviet.vn\"]" "$W/du/cinema-fe/deploy/values/gcp/cinema-admin.yaml"'
 cp -R "$W/du" "$W/du-truoc"; out=$(dom "$W/du"); rc=$?
-check "set-domain: chạy lần hai không đổi gì" '[ $rc = 0 ] && grep -q rapviet "$W/du/cinema-fe/deploy/values/gcp/a.yaml" && diff -r "$W/du-truoc" "$W/du" >/dev/null'
+check "set-domain: chạy lần hai không đổi gì" '[ $rc = 0 ] && grep -q rapviet "$W/du/cinema-fe/deploy/values/gcp/cinema-admin.yaml" && diff -r "$W/du-truoc" "$W/du" >/dev/null'
 for thieu in cinema-fe cinema-be; do
   con=cinema-be; [ $thieu = cinema-be ] && con=cinema-fe
   dom_tree "$W/thieu-$thieu" "$con"
   out=$(dom "$W/thieu-$thieu"); rc=$?
-  check "set-domain: thiếu $thieu ⇒ dừng, không repo nào bị sửa" '[ $rc != 0 ] && grep -q "$thieu" <<< "$out" && grep -q DOMAIN "$W/thieu-$thieu/$con/deploy/values/gcp/a.yaml"'
+  check "set-domain: thiếu $thieu ⇒ dừng, không repo nào bị sửa" '[ $rc != 0 ] && grep -q "$thieu" <<< "$out" && grep -q DOMAIN "$W/thieu-$thieu/$con"/deploy/values/gcp/c*.yaml'
 done
+
+dom_tree "$W/nham" cinema-be cinema-fe; bash "$W/nham/cinema-infra/scripts/set-domain.sh" rapvet.vn >/dev/null 2>&1
+out=$(dom "$W/nham"); rc=$?
+check "set-domain: chạy lại với tên khác ⇒ thoát 1, in tên đang nằm trong values và cách làm lại" '[ $rc = 1 ] && grep -q "rapvet\.vn" <<< "$out" && grep -q "checkout -- deploy/values/gcp" <<< "$out"'
+dom_tree "$W/lech" cinema-be cinema-fe
+printf '  hosts: [admin.cu.vn, "*.cu.vn"]\n' > "$W/lech/cinema-be/deploy/values/gcp/core-api.yaml"
+out=$(dom "$W/lech"); rc=$?
+check "set-domain: một repo đã mang tên khác ⇒ thoát 1" '[ $rc = 1 ] && grep -q "cu\.vn" <<< "$out"'
+for d in RapViet.vn DOMAIN; do
+  dom_tree "$W/hoa-$d" cinema-be cinema-fe
+  out=$(LC_ALL=en_US.UTF-8 bash "$W/hoa-$d/cinema-infra/scripts/set-domain.sh" "$d" 2>&1); rc=$?
+  check "set-domain: từ chối chữ hoa '$d' dù locale en_US" '[ $rc = 2 ] && grep -q DOMAIN "$W/hoa-$d/cinema-be/deploy/values/gcp/core-api.yaml"'
+done
+
+check ".gitignore chặn file tạm của rotate-secrets" 'git -C "$ROOT" check-ignore -q secrets/.rotate.Ab12Cd'
 
 # rotate-secrets.sh trên file giả; lệnh ngoài bị bọc lại để ghi argv.
 R="$TMP/rot"; mkdir -p "$R/bin" "$R/d"
@@ -113,8 +129,8 @@ done
 chmod +x "$R/bin/"*
 F="$R/d/s.env"
 mau() { # mau <B> <PW> <DUP> — nội dung file, dòng cuối không xuống dòng
-  printf '%s\n' '# chú thích a.B=khong-doi' 'a.@type=kubernetes.io/basic-auth' "a.B=$1" 'a.BB=GIA-BB' 'aXB=GIA-X' \
-    'a.EQ=x=y=z' 'a.SP=  hai  khoang  ' 'a.BS=c:\moi\t' "p.PW=$2" "a.DUP=$3" '' "a.DUP=$3"
+  printf '%s\n' '# chú thích a.B=khong-doi' 'a.@type=kubernetes.io/basic-auth' "a.password=$1" 'a.passwordX=GIA-BB' 'aXpassword=GIA-X' \
+    'a.EQ=x=y=z' 'a.SP=  hai  khoang  ' 'a.BS=c:\moi\t' "p.PASSWORD=$2" "a.dup.password=$3" '' "a.dup.password=$3"
   printf '%s' 'z.CUOI=khong-xuong-dong'
 }
 moi() { mau GIA-cu-B 'GIA=cu=PW' GIA-cu-DUP > "$F"; chmod 600 "$F"; : > "$R/argv"; }
@@ -123,28 +139,53 @@ val() { grep "^$1=" "$F" | head -1 | cut -d= -f2-; }
 sach() { [ "$(ls -A "$R/d")" = s.env ]; }
 nguyen() { mau GIA-cu-B 'GIA=cu=PW' GIA-cu-DUP | cmp -s - "$F" && sach; }
 quyen() { [ "$(ls -l "$F" | cut -c1-10)" = -rw------- ]; }
-moi; out=$(rot "$F" a.B p.PW); rc=$?
-B=$(val a.B); PW=$(val p.PW)
+moi; out=$(rot "$F" a.password p.PASSWORD); rc=$?
+B=$(val a.password); PW=$(val p.PASSWORD)
 check "rotate-secrets: đúng khóa đổi sang 48 ký tự hex, mỗi khóa một giá trị" '[ $rc = 0 ] && grep -qxE "[0-9a-f]{48}" <<< "$B" && grep -qxE "[0-9a-f]{48}" <<< "$PW" && [ "$B" != "$PW" ]'
 check "rotate-secrets: dòng khác giữ nguyên từng byte (chú thích, @type, dấu =, khoảng trắng, \\, dòng cuối)" '[ $rc = 0 ] && mau "$B" "$PW" GIA-cu-DUP | cmp -s - "$F"'
-check "rotate-secrets: chỉ in tên khóa, không in giá trị cũ lẫn mới" 'grep -q "a\.B" <<< "$out" && grep -q "p\.PW" <<< "$out" && ! grep -qF -e GIA -e "$B" -e "$PW" <<< "$out"'
+check "rotate-secrets: chỉ in tên khóa, không in giá trị cũ lẫn mới" 'grep -q "a\.password" <<< "$out" && grep -q "p\.PASSWORD" <<< "$out" && ! grep -qF -e GIA -e "$B" -e "$PW" <<< "$out"'
 check "rotate-secrets: giá trị không nằm trên argv của lệnh nào" 'grep -q "^mv " "$R/argv" && ! grep -qF -e GIA -e "$B" -e "$PW" "$R/argv"'
 check "rotate-secrets: file tạm cùng thư mục rồi đổi tên; quyền vẫn 600, không sót file" 'grep -q "^mv .*$R/d/[^ ]* $F$" "$R/argv" && quyen && sach'
-moi; out=$(rot "$F" a.DUP); rc=$?
-D=$(val a.DUP)
+moi; out=$(rot "$F" a.dup.password); rc=$?
+D=$(val a.dup.password)
 check "rotate-secrets: khóa trùng hai dòng ⇒ cả hai cùng một giá trị mới" '[ $rc = 0 ] && grep -qxE "[0-9a-f]{48}" <<< "$D" && mau GIA-cu-B "GIA=cu=PW" "$D" | cmp -s - "$F"'
-for k in khong.CO 'a.*' 'a.?' 'a_B' 'a.' '@type'; do
-  moi; out=$(rot "$F" a.B "$k"); rc=$?
+for k in khong.CO 'a.*' 'a.?' 'a_password' 'a.' '@type'; do
+  moi; out=$(rot "$F" a.password "$k"); rc=$?
   check "rotate-secrets: khóa lạ '$k' ⇒ thoát 1, file không đổi" '[ $rc = 1 ] && grep -qF -- "$k" <<< "$out" && nguyen'
 done
-moi; out=$(rot "$F" a.B=GIA-go-nham); rc=$?
+moi; out=$(rot "$F" a.password=GIA-go-nham); rc=$?
 check "rotate-secrets: gõ nhầm KHÓA=giá trị ⇒ thoát 1, không in lại giá trị" '[ $rc = 1 ] && grep -q "SECRET.KEY" <<< "$out" && ! grep -q GIA-go-nham <<< "$out" && nguyen'
 moi; cp "$R/bin/mv" "$R/mv.that"
 printf '#!/bin/sh\nls -l "$1" | cut -c1-10 > "%s/quyen-tam"\nexit 9\n' "$R" > "$R/bin/mv"
-out=$(rot "$F" a.B); rc=$?
+out=$(rot "$F" a.password); rc=$?
 check "rotate-secrets: đổi tên lỗi ⇒ file giữ nguyên, file tạm (600) tự xóa" '[ $rc != 0 ] && [ "$(cat "$R/quyen-tam")" = -rw------- ] && nguyen'
 cp "$R/mv.that" "$R/bin/mv"
 moi; printf '#!/bin/sh\nexit 3\n' > "$R/bin/openssl"
-out=$(rot "$F" a.B); rc=$?
+out=$(rot "$F" a.password); rc=$?
 check "rotate-secrets: openssl lỗi ⇒ file giữ nguyên" '[ -f "$ROOT/scripts/rotate-secrets.sh" ] && [ $rc != 0 ] && nguyen'
+printf '#!/bin/sh\nexec "%s" "$@"\n' "$(command -v openssl)" > "$R/bin/openssl"   # bỏ openssl giả của ca trên
+# Chỉ sinh lại mật khẩu/token tự đặt. Khóa lấy từ file mẫu trong git (không đọc thư mục secrets/ trên đĩa).
+mau_git() { git -C "$ROOT" show "HEAD:secrets/$1.env.example"; }
+for f in k3d gcp; do
+  mau_git $f > "$F"; chmod 600 "$F"
+  keys=$(mau_git $f | grep '=<rand>$' | cut -d= -f1)
+  out=$(rot "$F" $keys); rc=$?
+  check "rotate-secrets: mọi khóa <rand> của $f.env.example đều sinh lại được" '[ -n "$keys" ] && [ $rc = 0 ] && ! grep -q "=<rand>$" "$F"'
+done
+tu_choi() { # tu_choi <dòng> <lý do phải có>
+  local k=${1%%=*}
+  printf '%s\n' 'a.password=GIA-cu' "$1" > "$F"; cp "$F" "$R/goc"
+  out=$(rot "$F" a.password "$k"); rc=$?; ly=$2
+  check "rotate-secrets: từ chối '$1', nói lý do, không sửa gì" '[ $rc = 1 ] && grep -qF -- "$k" <<< "$out" && grep -q "$ly" <<< "$out" && ! grep -q GIA- <<< "$out" && cmp -s "$F" "$R/goc" && sach'
+}
+tu_choi 'r2-backup.ACCESS_KEY_ID=GIA-r2' 'bên ngoài cấp'
+tu_choi 'r2-backup.ACCESS_SECRET_KEY=GIA-r2' 'bên ngoài cấp'
+tu_choi 'cloudflared-token.TUNNEL_TOKEN=GIA-tn' 'bên ngoài cấp'
+tu_choi '_grafana.TUNNEL_TOKEN=GIA-tn' 'bên ngoài cấp'
+tu_choi 'pg-owner.@type=kubernetes.io/basic-auth' 'kiểu Secret'
+tu_choi 'cinema-jwt.private.pem=@gcp-jwt/private.pem' 'đường dẫn file'
+tu_choi 'x.password=@GIA/duong-dan' 'đường dẫn file'
+tu_choi 'pg-owner.username=cinema_owner' 'không phải mật khẩu'
+tu_choi 'paymock-admin.PAYMOCK_ADMIN_USER=admin' 'không phải mật khẩu'
+tu_choi 'core-bootstrap.CINEMA_BOOTSTRAP_PLATFORM_ADMIN_EMAIL=GIA-a@b.vn' 'không phải mật khẩu'
 exit $fail
