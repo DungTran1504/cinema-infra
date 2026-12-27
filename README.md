@@ -1,7 +1,7 @@
 # cinema-infra
 
 Dựng cụm k3d và hạ tầng dữ liệu (CNPG + Redis Sentinel) bằng Helm; tạo Secret trong cụm.
-Chart của từng ứng dụng nằm trong repo ứng dụng (`cinema-be/deploy/`). Thiết kế: spec §12–13.
+Chart của từng ứng dụng nằm trong repo ứng dụng (`cinema-be/deploy/`, `cinema-fe/deploy/`). Thiết kế: spec §12–13.
 
 ## Yêu cầu máy
 
@@ -30,6 +30,14 @@ Tên miền: `<slug>.cinema.localhost:8088`, `admin.cinema.localhost:8088`, `pay
 
 - Không nằm trong git, không nằm trong GitHub. Giá trị gốc ở `secrets/k3d.env` (chép từ `secrets/k3d.env.example`, quyền 600).
 - `scripts/apply-secrets.sh secrets/k3d.env` tạo/cập nhật Secret trong namespace `cinema` (chạy lại bao nhiêu lần cũng được).
+- Sinh lại mật khẩu trong file env mà không in ra: `scripts/rotate-secrets.sh <file> <SECRET.KEY>…` (chỉ mật khẩu và token tự đặt). Cụm đang chạy thì còn phải đẩy Secret vào đúng cụm rồi khởi động lại dịch vụ dùng khóa đó, vì pod chỉ đọc Secret lúc khởi động:
+
+  ```bash
+  KUBE_CONTEXT=cinema-gcp scripts/apply-secrets.sh secrets/gcp.env      # k3d: KUBE_CONTEXT=k3d-cinema … secrets/k3d.env
+  kubectl --context cinema-gcp -n cinema rollout restart deploy/payment-mock   # paymock-admin; booking-qr → booking-service; cinema-internal → cả bốn
+  ```
+
+  Khóa `pg-*` và `_grafana.ADMIN_PASSWORD` còn được lưu trong Postgres, Grafana; `_k3s.K3S_TOKEN` nằm trong cụm: các lệnh trên không đổi được chúng, chỉ sinh lại trước khi dựng cụm.
 - Token đọc GHCR: `GHCR_USER=… GHCR_TOKEN=… scripts/ghcr-secret.sh` (token classic, chỉ `read:packages`).
 
 ## Runner tự host
@@ -41,6 +49,8 @@ Runner tự kết nối ra GitHub để nhận việc, không cần mở cổng 
 2. Khi `config.sh` hỏi nhãn, thêm `cinema-k3d`.
 3. Chạy dạng service: `./svc.sh install && ./svc.sh start`.
 4. Máy này cần `kubectl` (context `k3d-cinema`) và `helm` đúng bản ghim.
+
+`cinema-fe` cần runner riêng (tài khoản cá nhân không dùng chung runner giữa các repo): làm lại các bước trên ở repo đó, trong một thư mục khác. Runner trên cụm GCP (nhãn `cinema-gcp`): `gcp/runner-install.sh <owner>/<repo>`, xem `gcp/RUNBOOK.md` mục 1.
 
 ## Dọn dẹp
 
