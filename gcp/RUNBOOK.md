@@ -31,7 +31,7 @@ Sao lưu đầu tiên: ScheduledBackup có `immediate: true` nên CNPG chụp ba
 - Grafana: `https://grafana.<domain>` (qua Cloudflare Access).
 - Nút vặn sự cố: `https://pay.<domain>/admin/chaos` (qua Cloudflare Access, rồi mật khẩu `paymock-admin`).
 - SSH: `gcp/ssh.sh cinema-node-1`.
-- Chạy E7: k6 đi đường nội bộ nên không vướng Access, nhưng `chaos.sh` thì vướng và không báo lỗi (Access trả 302). Mở đường riêng tới cổng rồi chạy từ `cinema-be/`:
+- Chạy E7: k6 đi đường nội bộ nên không vướng Access, nhưng `chaos.sh` thì vướng: Access trả 302 nên lệnh báo lỗi và E7 dừng. Mở đường riêng tới cổng rồi chạy từ `cinema-be/`:
 
 ```bash
 kubectl --context cinema-gcp -n cinema port-forward svc/payment-mock 18184:8080   # để chạy ở cửa sổ khác
