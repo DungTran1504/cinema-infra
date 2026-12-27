@@ -134,7 +134,7 @@ Gỡ luôn `X-Robots-Tag` để máy tìm kiếm thấy trang: xóa dòng đó �
 
 `payment-mock` là cổng giả: khách bấm "Thanh toán thành công" là có vé. Bán thật thì phải nối cổng thanh toán thật trước.
 
-## 7. Dọn dẹp — trước 12/02/2027 (tín dụng hết ~14/02)
+## 7. Dọn dẹp — trước 08/02/2027 (tín dụng hết 10/02)
 
 1. Xuất ảnh/dashboard Grafana cần giữ; chép `cinema-be/docs/experiments/` đã đủ.
 2. `gcp/destroy.sh` (gõ `cinema` để xác nhận) — xóa 4 VM, tường lửa, mạng.

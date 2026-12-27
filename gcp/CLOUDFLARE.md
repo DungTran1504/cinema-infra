@@ -60,4 +60,4 @@ Làm một lần cho `<domain>` trên bảng điều khiển Cloudflare.
 | Web Analytics → tự chèn mã đo (automatic setup) | tắt | chèn script nên bị CSP chặn |
 | Security → Bots → `Bot Fight Mode` | tắt | chặn `smoke.sh`, `seed.sh` và luồng thăm dò |
 
-Chưa bật HSTS: tên miền này có thể bị bỏ sau 12/02.
+Chưa bật HSTS: tên miền này có thể bị bỏ sau 08/02.
