@@ -19,7 +19,7 @@ for k in "${keys[@]}"; do
   # Chỉ mật khẩu/token do mình tự đặt: ghi hex lên khóa khác là hỏng, và giá trị cũ mất.
   case $k in
     *.@type) why="là kiểu Secret, không phải mật khẩu" ;;
-    r2-backup.*|*TUNNEL_TOKEN) why="do bên ngoài cấp (Cloudflare): tạo giá trị mới ở đó rồi tự dán vào file" ;;
+    *TUNNEL_TOKEN) why="do bên ngoài cấp (Cloudflare): tạo giá trị mới ở đó rồi tự dán vào file" ;;
     *password|*PASSWORD|cinema-internal.CINEMA_INTERNAL_TOKEN|booking-qr.CINEMA_TICKET_QR_SECRET|_k3s.K3S_TOKEN) why= ;;
     *) why="không phải mật khẩu hay token mình tự đặt" ;;
   esac

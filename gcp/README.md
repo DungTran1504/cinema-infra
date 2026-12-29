@@ -8,6 +8,7 @@ Kiểm cụm sau khi dựng (gồm đồng hồ ba nút): `../scripts/verify-gcp
 | Script | Việc |
 |---|---|
 | `network.sh` | VPC `cinema-vpc`, subnet `10.10.0.0/24`, tường lửa (trong subnet + SSH từ IAP) |
+| `backup-bucket.sh` | kho sao lưu Postgres trên Google Cloud Storage + tài khoản dịch vụ của ba nút |
 | `vms.sh` | 3 nút e2-standard-2 (3 zone) + `cinema-ops` e2-medium |
 | `k3s-install.sh` | k3s HA 3 server (etcd nhúng) |
 | `kubeconfig.sh`, `tunnel.sh` | context `cinema-gcp` qua đường hầm IAP `localhost:16443` |
@@ -15,4 +16,4 @@ Kiểm cụm sau khi dựng (gồm đồng hồ ba nút): `../scripts/verify-gcp
 | `power.sh stop/start` | tắt/bật VM |
 | `ssh.sh <vm>` | SSH qua IAP |
 | `runner-install.sh <owner>/<repo>` | runner GitHub Actions trên node-1, mỗi repo một runner |
-| `destroy.sh` | xóa toàn bộ |
+| `destroy.sh` | xóa toàn bộ (kho sao lưu hỏi riêng) |

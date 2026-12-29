@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sao lưu Postgres còn chạy: WAL đang đẩy lên R2 và có base backup hoàn tất trong 26 giờ gần nhất.
+# Sao lưu Postgres còn chạy: WAL đang đẩy lên kho và có base backup hoàn tất trong 26 giờ gần nhất.
 set -euo pipefail
 kubectl() { command kubectl --context "${KUBE_CONTEXT:-cinema-gcp}" "$@"; }
 fail() { echo "FAIL: $*" >&2; exit 1; }

@@ -9,6 +9,9 @@ NETWORK=cinema-vpc
 SUBNET=cinema-subnet
 SUBNET_RANGE=10.10.0.0/24
 IAP_RANGE=35.235.240.0/20
+# Tên kho là duy nhất toàn cầu nên lấy theo mã project (không ghi vào repo công khai).
+BACKUP_BUCKET=${BACKUP_BUCKET:-$PROJECT-cinema-pg-backup}
+NODE_SA=cinema-node@$PROJECT.iam.gserviceaccount.com
 IMAGE_PROJECT=ubuntu-os-cloud
 IMAGE_FAMILY=ubuntu-2404-lts-amd64
 # tên|zone|ip|loại máy|đĩa GB|tag

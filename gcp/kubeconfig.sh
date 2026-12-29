@@ -2,6 +2,7 @@
 # Lấy kubeconfig từ node-1, trỏ về đường hầm IAP localhost:16443, đổi tên thành cinema-gcp và gộp vào ~/.kube/config.
 set -euo pipefail
 source "$(dirname "$0")/config.sh"
+if [ "${DRY_RUN:-}" = 1 ]; then echo "[dry-run] lấy k3s.yaml từ node-1, gộp context cinema-gcp vào ~/.kube/config"; exit 0; fi
 umask 077
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 "$ROOT/gcp/ssh.sh" cinema-node-1 "sudo cat /etc/rancher/k3s/k3s.yaml" > "$TMP/k3s.yaml"

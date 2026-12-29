@@ -4,21 +4,18 @@ postgres:
   storage: 10Gi
   sharedBuffers: 128MB
   maxConnections: 200
-  # Biến môi trường thêm cho pod Postgres (Cluster.spec.env).
-  env: []
   resources:
     requests:
       cpu: 100m
       memory: 256Mi
     limits:
       memory: 512Mi
-  # Base backup + WAL lên object store (R2). Dùng barmanObjectStore sẵn có của CNPG 1.30
+  # Base backup + WAL lên Google Cloud Storage. Dùng barmanObjectStore sẵn có của CNPG 1.30
   # (ngừng phát triển, gỡ ở 1.32 — chuyển sang plugin Barman Cloud khi nâng bản).
   backup:
     enabled: false
+    # gs://<kho>/<thư mục>
     destinationPath: ""
-    endpointURL: ""
-    secret: r2-backup
     retention: 7d
     # Cron 6 trường của CNPG (giây đầu), giờ UTC.
     schedule: "0 0 19 * * *"
