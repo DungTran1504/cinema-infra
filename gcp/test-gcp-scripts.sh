@@ -3,6 +3,8 @@
 set -u
 SRC=$(cd "$(dirname "$0")/.." && pwd)
 fail=0
+# gcloud giả mặc định (mọi lệnh lỗi như "không tìm thấy"): không ca nào chạm gcloud thật.
+GIA=$(mktemp -d); trap 'rm -rf "$GIA"' EXIT; printf '#!/bin/sh\nexit 1\n' > "$GIA/gcloud"; chmod +x "$GIA/gcloud"; export PATH="$GIA:$PATH"
 want() { if eval "$2"; then echo "OK   $1"; else echo "SAI  $1"; echo "$3" | sed 's/^/     /'; fail=1; fi; }
 tree() { # tree <thư mục> — bản sao tối thiểu của cinema-infra
   mkdir -p "$1/gcp" "$1/charts/cinema-data" "$1/secrets/gcp-jwt" "$1/scripts"
@@ -28,6 +30,39 @@ T2=$(cay); echo 'x.TUNNEL_TOKEN=<NGUOI_DUNG_DIEN>' >> "$T2/secrets/gcp.env"
 printf '#!/bin/sh\necho "KHO ĐƯỢC GỌI"\n' > "$T2/gcp/backup-bucket.sh"
 out=$(PROJECT=demo bash "$T2/gcp/up.sh" 2>&1)
 want "up.sh dừng khi gcp.env còn ô chưa điền (nói tên ô), chưa tạo kho hay mạng" 'grep -q "NGUOI_DUNG_DIEN>: x.TUNNEL_TOKEN " <<< "$out" && ! grep -q "ĐƯỢC GỌI" <<< "$out"' "$out"
+for o in 'x.password=<rand>' 'x.password=' 'x.password=  '; do
+  T2=$(cay); echo "$o" >> "$T2/secrets/gcp.env"; printf '#!/bin/sh\necho "KHO ĐƯỢC GỌI"\n' > "$T2/gcp/backup-bucket.sh"
+  out=$(PROJECT=demo bash "$T2/gcp/up.sh" 2>&1); rc=$?
+  want "up.sh dừng khi gcp.env có '$o', chưa tạo gì" '[ $rc != 0 ] && grep -q "x.password" <<< "$out" && ! grep -q "ĐƯỢC GỌI" <<< "$out"' "$out"
+done
+T2=$(cay); rm "$T2/secrets/gcp.env"; printf '#!/bin/sh\necho "KHO ĐƯỢC GỌI"\n' > "$T2/gcp/backup-bucket.sh"
+out=$(PROJECT=demo bash "$T2/gcp/up.sh" 2>&1); rc=$?
+want "up.sh dừng khi chưa có gcp.env, chưa tạo gì" '[ $rc != 0 ] && grep -q "thiếu secrets/gcp.env" <<< "$out" && ! grep -q "ĐƯỢC GỌI" <<< "$out"' "$out"
+# Cụm mới + kho còn WAL cụm cũ ⇒ Postgres không bao giờ đẩy được WAL. Cụm đang có (chạy lại up.sh) thì đi tiếp.
+T2=$(cay); mkdir -p "$T2/bin"; printf '#!/bin/sh\necho "KHO ĐƯỢC GỌI"\n' > "$T2/gcp/backup-bucket.sh"
+cat > "$T2/bin/gcloud" <<'S'
+#!/usr/bin/env bash
+D=$(cd "$(dirname "$0")/.." && pwd)
+case "$*" in
+  "compute instances describe cinema-node-1 --zone asia-southeast1-a") [ -e "$D/co-nut" ] ;;
+  "storage ls gs://demo-cinema-pg-backup/cinema-pg/") exit 0 ;;
+  *) exit 1 ;;
+esac
+S
+chmod +x "$T2/bin/gcloud"
+out=$(PATH="$T2/bin:$PATH" PROJECT=demo bash "$T2/gcp/up.sh" 2>&1); rc=$?
+want "up.sh: cụm mới mà kho còn bản sao lưu cũ ⇒ dừng, chỉ cách dời" '[ $rc != 0 ] && grep -q "gcloud storage mv gs://demo-cinema-pg-backup/cinema-pg gs://demo-cinema-pg-backup/cinema-pg-cu-" <<< "$out" && ! grep -q "ĐƯỢC GỌI" <<< "$out"' "$out"
+touch "$T2/co-nut"; out=$(PATH="$T2/bin:$PATH" PROJECT=demo bash "$T2/gcp/up.sh" 2>&1)
+want "up.sh: chạy lại trên cụm đang có thì không chặn vì kho có dữ liệu" 'grep -q "MẠNG ĐƯỢC GỌI" <<< "$out"' "$out"
+# DRY_RUN chỉ in lệnh: không đụng ~/.kube/config, không gọi helm/kubectl, không in token.
+T2=$(cay); mkdir -p "$T2/bin" "$T2/nha/.kube"; cp "$SRC/gcp/network.sh" "$SRC/gcp/backup-bucket.sh" "$T2/gcp/"
+echo '_k3s.K3S_TOKEN=TOKEN-GIA-dry' > "$T2/secrets/gcp.env"
+for c in helm kubectl; do printf '#!/bin/sh\necho %s >> "%s/da-goi"\n' "$c" "$T2" > "$T2/bin/$c"; chmod +x "$T2/bin/$c"; done
+echo 'cu: 1' > "$T2/nha/.kube/config"
+out=$(HOME="$T2/nha" PATH="$T2/bin:$PATH" DRY_RUN=1 PROJECT=demo bash "$T2/gcp/up.sh" 2>&1); rc=$?
+want "up.sh DRY_RUN=1: in lệnh tạo kho và máy, không đụng kubeconfig, helm, kubectl" '[ $rc = 0 ] && grep -q "buckets create" <<< "$out" && grep -q "instances create cinema-ops" <<< "$out" && [ ! -e "$T2/da-goi" ] && [ "$(cat "$T2/nha/.kube/config")" = "cu: 1" ] && ! grep -q "TOKEN-GIA" <<< "$out"' "$out"
+out=$(HOME="$T2/nha" PATH="$T2/bin:$PATH" DRY_RUN=1 PROJECT=demo bash "$T2/gcp/kubeconfig.sh" 2>&1); rc=$?
+want "kubeconfig.sh DRY_RUN=1: không đụng ~/.kube/config" '[ $rc = 0 ] && [ ! -e "$T2/da-goi" ] && [ "$(cat "$T2/nha/.kube/config")" = "cu: 1" ]' "$out"
 
 # Kho sao lưu: gcloud giả ghi argv; "describe" thành công khi tệp co-<loại> tồn tại; LOI_GAN: số lần gán quyền lỗi trước khi được.
 kho_gia() { # kho_gia <cây>
@@ -39,6 +74,7 @@ printf '%s\n' "$*" >> "$D/argv"
 case "$*" in
   *"service-accounts describe"*) [ -e "$D/co-sa" ] ;;
   *"buckets describe"*|*"instances describe"*) [ -e "$D/co-kho" ] ;;
+  *"storage rm"*|*"instances delete"*) [ ! -e "$D/loi-xoa" ] ;;
   *add-iam-policy-binding*) n=$(cat "$D/loi" 2>/dev/null || echo 0); [ "$n" -gt 0 ] && { echo $((n - 1)) > "$D/loi"; echo "does not exist" >&2; exit 1; }; exit 0 ;;
 esac
 S
@@ -48,7 +84,7 @@ SA=cinema-node@demo.iam.gserviceaccount.com; KHO=gs://demo-cinema-pg-backup
 T5=$(mktemp -d); tree "$T5"; cp "$SRC/gcp/backup-bucket.sh" "$T5/gcp/" 2>/dev/null; kho_gia "$T5"
 taokho() { PATH="$T5/bin:$PATH" YES=1 PROJECT=demo bash "$T5/gcp/backup-bucket.sh" 2>&1; }
 out=$(taokho); rc=$?; A=$(cat "$T5/argv" 2>/dev/null)
-want "backup-bucket: tạo tài khoản dịch vụ và kho riêng tư ở Singapore" '[ $rc = 0 ] && grep -q "service-accounts create cinema-node " <<< "$A" && grep "buckets create $KHO " <<< "$A" | grep -- "--location=asia-southeast1" | grep -- "--uniform-bucket-level-access" | grep -q -- "--public-access-prevention"' "$out; $A"
+want "backup-bucket: tạo tài khoản dịch vụ và kho riêng tư ở Singapore" '[ $rc = 0 ] && grep -q "service-accounts create cinema-node " <<< "$A" && grep "buckets create $KHO " <<< "$A" | grep -- "--location=asia-southeast1" | grep -- "--uniform-bucket-level-access" | grep -- "--public-access-prevention" | grep -q -- "--soft-delete-duration=0" && grep "services enable" <<< "$A" | grep "iam.googleapis.com" | grep -q "storage.googleapis.com"' "$out; $A"
 want "backup-bucket: chỉ cấp quyền trên đúng kho này, không cấp trên cả project" '[ "$(grep -c "buckets add-iam-policy-binding $KHO .*--member=serviceAccount:$SA" <<< "$A")" = 2 ] && grep -q -- "--role=roles/storage.objectAdmin" <<< "$A" && grep -q -- "--role=roles/storage.legacyBucketReader" <<< "$A" && ! grep -q "projects add-iam-policy-binding" <<< "$A"' "$A"
 : > "$T5/argv"; touch "$T5/co-sa" "$T5/co-kho"; out=$(taokho); rc=$?
 want "backup-bucket: chạy lại không tạo trùng" '[ $rc = 0 ] && ! grep -qE "(service-accounts|buckets) create" "$T5/argv" && [ "$(grep -c add-iam-policy-binding "$T5/argv")" = 2 ]' "$out; $(cat "$T5/argv")"
@@ -57,12 +93,18 @@ want "backup-bucket: tài khoản mới tạo chưa kịp nhận quyền ⇒ th�
 echo 99 > "$T5/loi"; out=$(taokho); rc=$?; rm -f "$T5/loi"
 want "backup-bucket: mãi không gán được quyền ⇒ báo lỗi, không im lặng" '[ $rc != 0 ] && grep -q "quyền" <<< "$out"' "$out"
 out=$(DRY_RUN=1 PROJECT=demo bash "$T5/gcp/vms.sh" 2>&1)
-want "vms.sh: ba nút k3s chạy bằng tài khoản dịch vụ riêng, chỉ có phạm vi lưu trữ" '[ "$(grep "create cinema-node-" <<< "$out" | grep -c -- "--service-account $SA --scopes storage-rw")" = 3 ] && grep "create cinema-ops" <<< "$out" | grep -vq -- "--service-account"' "$out"
+want "vms.sh: ba nút k3s dùng tài khoản dịch vụ riêng chỉ có phạm vi lưu trữ, VM4 (Grafana) không có tài khoản nào" '[ "$(grep "create cinema-node-" <<< "$out" | grep -c -- "--service-account $SA --scopes storage-rw")" = 3 ] && grep "create cinema-ops" <<< "$out" | grep -q -- "--no-service-account --no-scopes"' "$out"
 xoa() { : > "$T5/argv"; printf "$1" | PATH="$T5/bin:$PATH" PROJECT=demo bash "$T5/gcp/destroy.sh" 2>&1; }
 out=$(xoa 'cinema\n\n'); rc=$?
 want "destroy.sh: mặc định giữ kho sao lưu, in tên kho" '[ $rc = 0 ] && grep -q "networks delete" "$T5/argv" && ! grep -q "storage rm" "$T5/argv" && grep -q "$KHO" <<< "$out"' "$out"
 out=$(xoa 'cinema\nxoa\n'); rc=$?
 want "destroy.sh: gõ xoa thì xóa kho sao lưu và tài khoản dịch vụ" '[ $rc = 0 ] && grep -q "storage rm --recursive $KHO" "$T5/argv" && grep -q "service-accounts delete $SA" "$T5/argv"' "$out; $(cat "$T5/argv")"
+out=$(xoa 'cinema\n'); rc=$?
+want "destroy.sh: hết đầu vào ở câu hỏi kho ⇒ giữ kho, vẫn chạy xong" '[ $rc = 0 ] && ! grep -q "storage rm" "$T5/argv" && grep -q "giữ kho" <<< "$out"' "$out"
+touch "$T5/loi-xoa"
+for g in 'cinema\n\n' 'cinema\nxoa\n'; do out=$(xoa "$g"); rc=$?
+  want "destroy.sh ($g): lệnh xóa lỗi ⇒ thoát lỗi, không báo đã xóa, vẫn xóa nốt phần còn lại" '[ $rc != 0 ] && ! grep -q "^đã xóa$" <<< "$out" && grep -q "networks delete" "$T5/argv"' "$out"; done
+rm "$T5/loi-xoa"
 out=$(xoa 'khong\n'); rc=$?
 want "destroy.sh: không gõ cinema thì không xóa gì" '[ $rc != 0 ] && ! grep -q delete "$T5/argv" && ! grep -q "storage rm" "$T5/argv"' "$out"
 rm -rf "$T5"
@@ -238,6 +280,10 @@ out=$(PATH="$T/bin:$PATH" PROJECT=demo IMAGE_REGISTRY= TAG= bash "$T/gcp/up.sh" 
 cuoi=$(tail -1 <<< "$out")
 want "up.sh: câu cuối nhắc cinema-be trước, cinema-fe sau" '[ $rc = 0 ] && grep -q "cinema-be.*cinema-fe" <<< "$cuoi"' "$out"
 want "up.sh: tạo kho sao lưu trước khi tạo máy, chỉ helm tới đúng kho của project" '[ "$(tr "\n" " " < "$T/thu-tu")" = "kho may " ] && grep "install cinema-data " "$T/helm.argv" | grep -q -- "--set-string postgres.backup.destinationPath=gs://demo-cinema-pg-backup/cinema-pg"' "$(cat "$T/helm.argv" "$T/thu-tu")"
+printf '#!/bin/sh\ncase "$*" in *ContinuousArchiving*) exit 1 ;; esac\n' > "$T/bin/kubectl"
+out2=$(PATH="$T/bin:$PATH" PROJECT=demo IMAGE_REGISTRY= TAG= bash "$T/gcp/up.sh" 2>&1); rc2=$?
+want "up.sh: WAL không đẩy được ⇒ báo sao lưu chưa chạy, thoát lỗi" '[ $rc2 != 0 ] && tail -1 <<< "$out2" | grep -q "sao lưu"' "$out2"
+printf '#!/bin/sh\nexit 0\n' > "$T/bin/kubectl"
 want "up.sh: không gợi ý một TAG chung cho cả bốn dịch vụ" '! grep -q "TAG=" <<< "$out"' "$out"
 # Tên miền chưa điền hoặc lệch ⇒ dừng trước bước tạo tài nguyên đầu tiên (network.sh).
 for ca in "DOMAIN rapviet.vn" "rapviet.vn DOMAIN" "rapviet.vn rapvet.vn"; do

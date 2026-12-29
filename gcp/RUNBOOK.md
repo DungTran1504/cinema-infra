@@ -30,7 +30,7 @@ Deploy lần đầu, backend trước rồi giao diện:
 2. `cinema-be` → Actions → **deploy** → Run workflow (env `gcp`, tick 4 service, để trống tag = bản mới nhất). Workflow tìm tag riêng cho từng dịch vụ.
 3. `cinema-fe` → Actions → **deploy** → `booking-web`, rồi `cinema-admin`, rồi `platform-admin`, mỗi app một lần chạy. Image không kéo được thì đặt ba gói `cinema-fe-*` thành public.
 
-Kiểm: `scripts/verify-gcp-cluster.sh`, `KUBE_CONTEXT=cinema-gcp scripts/verify-postgres.sh`, `… verify-redis.sh quick`, smoke qua tên miền thật (tạo một rạp thử rồi khóa lại):
+Kiểm: `scripts/verify-gcp-cluster.sh`, `scripts/verify-backup.sh` (bản sao lưu đầu tiên cần vài phút), `KUBE_CONTEXT=cinema-gcp scripts/verify-postgres.sh`, `… verify-redis.sh quick`, smoke qua tên miền thật (tạo một rạp thử rồi khóa lại):
 
 ```bash
 ../cinema-be/deploy/smoke-cluster.sh gcp
@@ -81,6 +81,7 @@ EOF
 
 - Khôi phục thử (nên làm một lần trước khi thí nghiệm E4): tạo Cluster mới `cinema-pg-restore` với `bootstrap.recovery.source` trỏ `externalClusters` dùng cùng `barmanObjectStore` (CNPG docs "Recovery from an object store"), so số đơn PAID với cụm đang chạy, rồi xóa Cluster thử.
 - Không có khóa nào phải giữ: ba nút k3s chạy bằng tài khoản dịch vụ `cinema-node`, chỉ có quyền trên kho này (`gcp/backup-bucket.sh`). Đổi lại, pod nào trong cụm cũng mượn được quyền đó, gồm đọc và xóa bản sao lưu.
+- Log có `Expected empty archive`: thư mục `cinema-pg` trong kho còn WAL của cụm cũ nên cụm mới không đẩy được, ổ 10 GB sẽ đầy dần. `up.sh` đã chặn từ đầu; vẫn gặp thì dời thư mục cũ (`gcloud storage mv gs://<kho>/cinema-pg gs://<kho>/cinema-pg-cu`), Postgres tự đẩy lại.
 - `ContinuousArchiving` ≠ True: xem log `barman-cloud` trong pod `cinema-pg-*`. Lỗi 403 thì chạy lại `gcp/backup-bucket.sh`; không lấy được quyền thì kiểm VM có đúng tài khoản dịch vụ: `gcloud compute instances describe cinema-node-1 --zone asia-southeast1-a --format='value(serviceAccounts)'`.
 - Khi nâng CNPG ≥ 1.32: chuyển `barmanObjectStore` sang plugin Barman Cloud (cần cert-manager).
 
@@ -94,7 +95,7 @@ EOF
 | Grafana không có số liệu | VM4 tắt hoặc Alloy không tới `10.10.0.20`: `gcp/power.sh start ops`, `kubectl -n monitoring logs ds/alloy` |
 | Sau khi k3s khởi động lại CoreDNS về 1 bản | chạy lại `gcp/harden-system.sh` (nếu lặp lại: chuyển sang `--disable coredns` + tự cài) |
 | Tạo hoặc khóa rạp báo lỗi, log có `Bỏ lời gọi nội bộ gửi từ` | đồng hồ các nút lệch (lời gọi nội bộ cũ hơn 4 giây bị từ chối): `scripts/verify-gcp-cluster.sh` báo nút nào; chữa: `gcp/ssh.sh <nút> 'sudo systemctl restart chrony'`, chờ một phút rồi chạy lại script. Không có dịch vụ tên `chrony` thì tìm tên: `gcp/ssh.sh <nút> 'systemctl list-units --type=service' \| grep -Ei 'chrony\|timesync\|ntp'` |
-| Rạp mới tạo không mở được, các tên khác vẫn chạy | tunnel không nhận `*` (`CLOUDFLARE.md` mục 2): mỗi rạp mới thêm tay một Public Hostname `<rạp>` |
+| Rạp mới tạo không mở được, các tên khác vẫn chạy | tunnel không nhận `*` (`CLOUDFLARE.md` mục 2): mỗi rạp mới thêm tay một Published application `<rạp>` |
 
 ## 5. Triển khai và quay lui
 
@@ -139,7 +140,7 @@ Gỡ luôn `X-Robots-Tag` để máy tìm kiếm thấy trang: xóa dòng đó �
 ## 7. Dọn dẹp — trước 08/02/2027 (tín dụng hết 10/02)
 
 1. Xuất ảnh/dashboard Grafana cần giữ; chép `cinema-be/docs/experiments/` đã đủ.
-2. `gcp/destroy.sh` (gõ `cinema` để xác nhận) — xóa 4 VM, tường lửa, mạng, tài khoản dịch vụ. Script hỏi riêng kho sao lưu: gõ `xoa` để xóa, Enter để giữ (giữ thì vẫn tính tiền).
+2. `gcp/destroy.sh` (gõ `cinema` để xác nhận) — xóa 4 VM, tường lửa, mạng, tài khoản dịch vụ. Script hỏi riêng kho sao lưu: gõ `xoa` để xóa, Enter để giữ (giữ thì vẫn tính tiền; muốn giữ lâu dài thì tải về máy trước khi hết tín dụng: `gcloud storage cp -r gs://<kho> .`). Script thoát lỗi thì chạy lại tới khi `gcloud compute instances list` trống (thứ đã xóa rồi cũng báo lỗi).
 3. Cloudflare: xóa 2 tunnel `cinema-*` và ba bản ghi DNS của chúng (giữ `app`, `cdp`, `tracking`).
 4. GitHub: gỡ runner `cinema-node-1` khỏi **cả hai** repo `cinema-be` và `cinema-fe`.
 5. Google Cloud → Billing: kiểm đã hết phát sinh phí.

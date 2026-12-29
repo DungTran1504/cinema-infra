@@ -15,12 +15,12 @@ else
     --uniform-bucket-level-access --public-access-prevention --soft-delete-duration=0
 fi
 gan() { run gcloud storage buckets add-iam-policy-binding "$kho" --member="serviceAccount:$NODE_SA" --role="$1" --format=none; }
-# objectAdmin thiếu storage.buckets.get mà barman gọi trước mỗi lần đẩy ⇒ thêm legacyBucketReader.
+# objectAdmin thiếu storage.buckets.get mà barman cần khi kiểm kho trước WAL đầu tiên ⇒ thêm legacyBucketReader.
 for role in roles/storage.objectAdmin roles/storage.legacyBucketReader; do
-  # Tài khoản vừa tạo cần vài giây mới gán quyền được.
-  for lan in 1 2 3 4 5 6; do
+  # Tài khoản vừa tạo có khi hơn một phút mới gán quyền được.
+  for lan in $(seq 20); do
     if gan "$role"; then break; fi
-    [ "$lan" != 6 ] || { echo "không gán được quyền $role trên $kho cho $NODE_SA" >&2; exit 1; }
+    [ "$lan" != 20 ] || { echo "không gán được quyền $role trên $kho cho $NODE_SA" >&2; exit 1; }
     sleep 5
   done
 done
