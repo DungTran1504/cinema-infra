@@ -11,10 +11,6 @@ spec:
       prometheus.io/port: "9187"
       prometheus.io/path: /metrics
   imageName: {{ .Values.postgres.image }}
-  {{- with .Values.postgres.env }}
-  env:
-    {{- toYaml . | nindent 4 }}
-  {{- end }}
   # Giao dịch chỉ xác nhận khi đã có ở ≥1 bản phụ (spec §12).
   postgresql:
     synchronous:
@@ -58,14 +54,9 @@ spec:
     retentionPolicy: {{ .retention | quote }}
     barmanObjectStore:
       destinationPath: {{ required "postgres.backup.destinationPath" .destinationPath }}
-      endpointURL: {{ required "postgres.backup.endpointURL" .endpointURL }}
-      s3Credentials:
-        accessKeyId:
-          name: {{ .secret }}
-          key: ACCESS_KEY_ID
-        secretAccessKey:
-          name: {{ .secret }}
-          key: ACCESS_SECRET_KEY
+      # Lấy quyền từ tài khoản dịch vụ của VM qua metadata server; chạy được trên k3s, không cần GKE.
+      googleCredentials:
+        gkeEnvironment: true
       wal:
         compression: gzip
       data:

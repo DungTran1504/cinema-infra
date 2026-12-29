@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Dựng trọn cụm GCP theo thứ tự; mỗi bước tạo tài nguyên đều hỏi trước (YES=1 để bỏ qua).
-# Cần: gcloud đã đăng nhập, secrets/gcp.env đủ (token Cloudflare, khóa R2), values-gcp.yaml đã có ACCOUNT_ID, set-domain.sh đã chạy.
+# Cần: gcloud đã đăng nhập, secrets/gcp.env đủ (token Cloudflare), set-domain.sh đã chạy.
 set -euo pipefail
 source "$(dirname "$0")/config.sh"
 kc() { kubectl --context cinema-gcp "$@"; }
-grep -q '<NGUOI_DUNG_DIEN>' "$ROOT/secrets/gcp.env" && { echo "secrets/gcp.env còn ô <NGUOI_DUNG_DIEN> (xem gcp/CLOUDFLARE.md)"; exit 1; }
-grep -q 'https://ACCOUNT_ID\.' "$ROOT/charts/cinema-data/values-gcp.yaml" && { echo "charts/cinema-data/values-gcp.yaml chưa điền ACCOUNT_ID của R2"; exit 1; }
+thieu=$(grep '<NGUOI_DUNG_DIEN>' "$ROOT/secrets/gcp.env" | cut -d= -f1 | xargs || true)
+[ -z "$thieu" ] || { echo "secrets/gcp.env còn ô <NGUOI_DUNG_DIEN>: $thieu (xem gcp/CLOUDFLARE.md; dòng r2-backup.* không còn dùng, xóa đi)"; exit 1; }
 # Quên set-domain.sh thì tới ops/install.sh mới dừng, khi máy đã chạy ⇒ kiểm ngay đây.
 ten() { sed 's/#.*//' "$1" 2>/dev/null | grep -o 'admin\.[A-Za-z0-9.-]*' | head -1 | sed 's/^admin\.//' || true; }
 be="$ROOT/../cinema-be/deploy/values/gcp"; fe="$ROOT/../cinema-fe/deploy/values/gcp"
@@ -15,6 +15,7 @@ mien_be=$(ten "$be/core-api.yaml"); mien_fe=$(ten "$fe/cinema-admin.yaml")
   || { echo "values GCP chưa đúng tên miền (cinema-be: '$mien_be', cinema-fe: '$mien_fe', còn $con dòng DOMAIN): chạy scripts/set-domain.sh <domain>"; exit 1; }
 [ -f "$ROOT/secrets/gcp-jwt/private.pem" ] || "$ROOT/scripts/gen-jwt.sh"
 
+"$ROOT/gcp/backup-bucket.sh"
 "$ROOT/gcp/network.sh"
 "$ROOT/gcp/vms.sh"
 "$ROOT/gcp/k3s-install.sh"
@@ -28,7 +29,8 @@ helm upgrade --install cnpg cnpg/cloudnative-pg --kube-context cinema-gcp --vers
   -n cnpg-system --create-namespace --wait --timeout 5m
 KUBE_CONTEXT=cinema-gcp "$ROOT/scripts/apply-secrets.sh" "$ROOT/secrets/gcp.env"
 helm upgrade --install cinema-data "$ROOT/charts/cinema-data" --kube-context cinema-gcp -n cinema \
-  -f "$ROOT/charts/cinema-data/values-gcp.yaml" --history-max 10
+  -f "$ROOT/charts/cinema-data/values-gcp.yaml" \
+  --set-string postgres.backup.destinationPath="gs://$BACKUP_BUCKET/cinema-pg" --history-max 10
 kc -n cinema wait cluster/cinema-pg --for=condition=Ready --timeout=900s
 kc -n cinema rollout status sts/redis --timeout=300s
 kc -n cinema rollout status sts/redis-sentinel --timeout=300s

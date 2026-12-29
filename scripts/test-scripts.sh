@@ -178,8 +178,6 @@ tu_choi() { # tu_choi <dòng> <lý do phải có>
   out=$(rot "$F" a.password "$k"); rc=$?; ly=$2
   check "rotate-secrets: từ chối '$1', nói lý do, không sửa gì" '[ $rc = 1 ] && grep -qF -- "$k" <<< "$out" && grep -q "$ly" <<< "$out" && ! grep -q GIA- <<< "$out" && cmp -s "$F" "$R/goc" && sach'
 }
-tu_choi 'r2-backup.ACCESS_KEY_ID=GIA-r2' 'bên ngoài cấp'
-tu_choi 'r2-backup.ACCESS_SECRET_KEY=GIA-r2' 'bên ngoài cấp'
 tu_choi 'cloudflared-token.TUNNEL_TOKEN=GIA-tn' 'bên ngoài cấp'
 tu_choi '_grafana.TUNNEL_TOKEN=GIA-tn' 'bên ngoài cấp'
 tu_choi 'pg-owner.@type=kubernetes.io/basic-auth' 'kiểu Secret'

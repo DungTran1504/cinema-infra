@@ -5,7 +5,7 @@ Spec §12, §17. Mọi lệnh chạy từ thư mục `cinema-infra/` trên máy 
 ## 0. Trước khi dựng (một lần)
 
 1. Cài `gcloud` (`brew install --cask gcloud-cli`), `gcloud auth login`, `gcloud config set project <id>`; bật Compute Engine API và IAP API. Xem số dư, ngày hết tín dụng và hạn mức vùng `asia-southeast1`: 8 vCPU (3×2 + 2; gói dùng thử thường chặn đúng ở 8), 4 IP ngoài, 180 GB đĩa — spec §19.
-2. Trước hết chép `secrets/gcp.env.example` thành `secrets/gcp.env` (đã có `gcp.env` thì không chép: đè là mất token), ô `<rand>` = `openssl rand -hex 24`. Rồi tên miền (tắt tự gia hạn) + Cloudflare + R2: làm theo `gcp/CLOUDFLARE.md`, gồm mục 6 `Cài đặt trang`, dán token và khóa vào `gcp.env`; điền `charts/cinema-data/values-gcp.yaml` (`ACCOUNT_ID`).
+2. Trước hết chép `secrets/gcp.env.example` thành `secrets/gcp.env` (đã có `gcp.env` thì không chép: đè là mất token), ô `<rand>` = `openssl rand -hex 24`. Rồi tên miền (tắt tự gia hạn) + Cloudflare: làm theo `gcp/CLOUDFLARE.md`, gồm mục 6 `Cài đặt trang`, dán hai token vào `gcp.env`. File `gcp.env` cũ còn hai dòng `r2-backup.*` thì xóa: `sed -i '' '/^r2-backup\./d' secrets/gcp.env`.
 3. `scripts/gen-jwt.sh` (khóa JWT riêng cho GCP), `scripts/set-domain.sh <domain>` (sửa `cinema-be` và `cinema-fe`; mở PR và merge trước khi deploy, workflow đọc values từ repo).
 4. Sinh lại hai mật khẩu đã lộ (script không in giá trị nào):
 
@@ -22,7 +22,7 @@ Spec §12, §17. Mọi lệnh chạy từ thư mục `cinema-infra/` trên máy 
 gcp/up.sh                 # hỏi trước mỗi bước tạo tài nguyên; YES=1 để bỏ hỏi; DRY_RUN=1 để chỉ in lệnh
 ```
 
-Thứ tự bên trong: mạng → 4 VM → k3s HA → kubeconfig + đường hầm IAP → Traefik/CoreDNS 3 bản → CNPG → Secret → Postgres + Redis → cloudflared → Alloy/kube-state-metrics → VM4 (Prometheus/Loki/Grafana) → kiểm.
+Thứ tự bên trong: kho sao lưu → mạng → 4 VM → k3s HA → kubeconfig + đường hầm IAP → Traefik/CoreDNS 3 bản → CNPG → Secret → Postgres + Redis → cloudflared → Alloy/kube-state-metrics → VM4 (Prometheus/Loki/Grafana) → kiểm.
 
 Deploy lần đầu, backend trước rồi giao diện:
 
@@ -63,7 +63,7 @@ TARGET=gcp experiments/run-e7.sh    # dòng "== pha …" phải in ra cấu hìn
 
 ## 3. Sao lưu và khôi phục Postgres
 
-- WAL đẩy liên tục + base backup hằng ngày 02:00 giờ VN lên R2, giữ 7 ngày. Kiểm: `scripts/verify-backup.sh`.
+- WAL đẩy liên tục + base backup hằng ngày 02:00 giờ VN lên Google Cloud Storage (`gs://<mã project>-cinema-pg-backup`, Singapore, trừ vào tín dụng), giữ 7 ngày. Kiểm: `scripts/verify-backup.sh`.
 - Sao lưu tay (bản `immediate` lúc dựng lỗi, hoặc trước thí nghiệm phá dữ liệu), rồi chờ `completed` bằng `… get backups.postgresql.cnpg.io -w`:
 
 ```bash
@@ -80,6 +80,8 @@ EOF
 ```
 
 - Khôi phục thử (nên làm một lần trước khi thí nghiệm E4): tạo Cluster mới `cinema-pg-restore` với `bootstrap.recovery.source` trỏ `externalClusters` dùng cùng `barmanObjectStore` (CNPG docs "Recovery from an object store"), so số đơn PAID với cụm đang chạy, rồi xóa Cluster thử.
+- Không có khóa nào phải giữ: ba nút k3s chạy bằng tài khoản dịch vụ `cinema-node`, chỉ có quyền trên kho này (`gcp/backup-bucket.sh`). Đổi lại, pod nào trong cụm cũng mượn được quyền đó, gồm đọc và xóa bản sao lưu.
+- `ContinuousArchiving` ≠ True: xem log `barman-cloud` trong pod `cinema-pg-*`. Lỗi 403 thì chạy lại `gcp/backup-bucket.sh`; không lấy được quyền thì kiểm VM có đúng tài khoản dịch vụ: `gcloud compute instances describe cinema-node-1 --zone asia-southeast1-a --format='value(serviceAccounts)'`.
 - Khi nâng CNPG ≥ 1.32: chuyển `barmanObjectStore` sang plugin Barman Cloud (cần cert-manager).
 
 ## 4. Sự cố thường gặp
@@ -137,7 +139,7 @@ Gỡ luôn `X-Robots-Tag` để máy tìm kiếm thấy trang: xóa dòng đó �
 ## 7. Dọn dẹp — trước 08/02/2027 (tín dụng hết 10/02)
 
 1. Xuất ảnh/dashboard Grafana cần giữ; chép `cinema-be/docs/experiments/` đã đủ.
-2. `gcp/destroy.sh` (gõ `cinema` để xác nhận) — xóa 4 VM, tường lửa, mạng.
-3. Cloudflare: xóa 2 tunnel `cinema-*` và ba bản ghi DNS của chúng (giữ `app`, `cdp`, `tracking`); R2: xóa bucket `cinema-pg-backup` nếu không giữ (gói miễn phí 10 GB).
+2. `gcp/destroy.sh` (gõ `cinema` để xác nhận) — xóa 4 VM, tường lửa, mạng, tài khoản dịch vụ. Script hỏi riêng kho sao lưu: gõ `xoa` để xóa, Enter để giữ (giữ thì vẫn tính tiền).
+3. Cloudflare: xóa 2 tunnel `cinema-*` và ba bản ghi DNS của chúng (giữ `app`, `cdp`, `tracking`).
 4. GitHub: gỡ runner `cinema-node-1` khỏi **cả hai** repo `cinema-be` và `cinema-fe`.
 5. Google Cloud → Billing: kiểm đã hết phát sinh phí.

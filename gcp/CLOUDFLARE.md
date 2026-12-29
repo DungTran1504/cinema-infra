@@ -51,11 +51,9 @@ Các bước dưới đây chỉ dùng khi bật Access sau này. Bật rồi th
 
 Phiên Access hết hạn khi đang mở `platform.<domain>`: trang báo mất mạng. Tải lại trang rồi đăng nhập Access lại.
 
-## 5. R2 cho sao lưu Postgres
+## 5. Sao lưu Postgres: không dùng R2
 
-1. R2 → Create bucket `cinema-pg-backup` (vùng tự động).
-2. R2 → Manage API tokens → quyền **Object Read & Write** chỉ bucket này → chép Access Key ID / Secret vào `gcp.env` (`r2-backup.ACCESS_KEY_ID`, `r2-backup.ACCESS_SECRET_KEY`).
-3. Ghi `<account-id>` (trên trang R2) vào `charts/cinema-data/values-gcp.yaml` (`postgres.backup.endpointURL`).
+R2 cũng đòi thẻ. Bản sao lưu nằm ở Google Cloud Storage, `gcp/up.sh` tự tạo kho (`RUNBOOK.md` mục 3); ở Cloudflare không phải làm gì.
 
 ## 6. Cài đặt trang
 
