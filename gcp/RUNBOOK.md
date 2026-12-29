@@ -36,14 +36,14 @@ Kiểm: `scripts/verify-gcp-cluster.sh`, `KUBE_CONTEXT=cinema-gcp scripts/verify
 ../cinema-be/deploy/smoke-cluster.sh gcp
 ```
 
-Sau khi deploy giao diện: nạp hai rạp mẫu (chạy lại được), rồi kiểm đường vào của ba app và Access:
+Sau khi deploy giao diện: nạp hai rạp mẫu (chạy lại được), rồi kiểm đường vào của ba app:
 
 ```bash
 ../cinema-fe/deploy/seed-cluster.sh gcp
-ACCESS=1 ../cinema-fe/deploy/smoke-web.sh https <domain> may-xanh
+ACCESS=0 ../cinema-fe/deploy/smoke-web.sh https <domain> may-xanh
 ```
 
-Có dòng `DỪNG LẠI` thì trang nền tảng hoặc nút vặn sự cố đang mở ra internet. Xong quay lại hai phép kiểm Access ở `CLOUDFLARE.md` mục 4 (bước 4 và 6).
+`ACCESS=0` vì tạm không dùng Cloudflare Access (`CLOUDFLARE.md` mục 4): trang nền tảng và nút vặn sự cố mở ra internet, chỉ có mật khẩu bảo vệ. Quên `ACCESS=0` thì script báo `DỪNG LẠI`.
 
 Sao lưu đầu tiên: ScheduledBackup có `immediate: true` nên CNPG chụp base backup ngay khi dựng. Khoảng 10 phút sau `up.sh` chạy `scripts/verify-backup.sh`; FAIL vì chưa có bản nào thì xem `kubectl --context cinema-gcp -n cinema get backups.postgresql.cnpg.io` và tạo tay một bản (mục 3).
 
@@ -51,11 +51,11 @@ Sao lưu đầu tiên: ScheduledBackup có `immediate: true` nên CNPG chụp ba
 
 - Mở đường hầm API: `gcp/tunnel.sh start` (context `cinema-gcp`); tắt: `gcp/tunnel.sh stop`.
 - Tiết kiệm: `gcp/power.sh stop ops` khi không thí nghiệm; `gcp/power.sh stop all` ban đêm; bật lại `gcp/power.sh start all` (k3s tự lên, chờ ~2 phút; mở lại đường hầm).
-- Grafana: `https://grafana.<domain>` (qua Cloudflare Access).
-- Nút vặn sự cố: `https://pay.<domain>/admin/chaos` (qua Cloudflare Access, rồi mật khẩu `paymock-admin`).
-- Trang quản trị nền tảng: `https://platform.<domain>` (qua Cloudflare Access). Trang báo mất mạng mà mạng vẫn tốt: phiên Access hết hạn, tải lại trang.
+- Grafana: `https://grafana.<domain>` (mật khẩu `_grafana.ADMIN_PASSWORD`).
+- Nút vặn sự cố: `https://pay.<domain>/admin/chaos` (mật khẩu `paymock-admin`).
+- Trang quản trị nền tảng: `https://platform.<domain>`.
 - SSH: `gcp/ssh.sh cinema-node-1`.
-- Chạy E7: k6 đi đường nội bộ nên không vướng Access; `chaos.sh` với `TARGET=gcp` tự mở `kubectl port-forward` tới `payment-mock`. Chạy từ `cinema-be/` (cần đường hầm API đang mở):
+- Chạy E7: k6 đi đường nội bộ; `chaos.sh` với `TARGET=gcp` tự mở `kubectl port-forward` tới `payment-mock`. Chạy từ `cinema-be/` (cần đường hầm API đang mở):
 
 ```bash
 TARGET=gcp experiments/run-e7.sh    # dòng "== pha …" phải in ra cấu hình
@@ -128,7 +128,7 @@ Tắt các chế độ thí nghiệm trong `cinema-be/deploy/values/gcp/` (qua P
 | `payment-mock.yaml` | `simulate-enabled` | `false` | một lời gọi API là đơn thành đã trả tiền, không cần mở trang cổng |
 | `booking-service.yaml` | `exempt-cidrs` | xóa cả khóa | VM4 gọi không bị giới hạn |
 
-Kiểm: `https://pay.<domain>/admin/chaos` trả 404 (sau khi qua Access); `curl -X POST "https://pay.<domain>/api/payments/x/simulate?result=success"` trả 404 với câu "Không bật chế độ giả lập". Giữ nguyên ứng dụng Access.
+Kiểm: `https://pay.<domain>/admin/chaos` trả 404; `curl -X POST "https://pay.<domain>/api/payments/x/simulate?result=success"` trả 404 với câu "Không bật chế độ giả lập".
 
 Gỡ luôn `X-Robots-Tag` để máy tìm kiếm thấy trang: xóa dòng đó ở `cinema-fe/deploy/nginx/security-headers.conf` cùng dòng kiểm `X-Robots-Tag` ở `cinema-fe/deploy/test-image.sh` (cùng một PR, thiếu thì CI đỏ, không có image), đợi CI build image, rồi deploy lại ba app. `curl -sI https://<domain>/` không còn header này.
 
@@ -138,6 +138,6 @@ Gỡ luôn `X-Robots-Tag` để máy tìm kiếm thấy trang: xóa dòng đó �
 
 1. Xuất ảnh/dashboard Grafana cần giữ; chép `cinema-be/docs/experiments/` đã đủ.
 2. `gcp/destroy.sh` (gõ `cinema` để xác nhận) — xóa 4 VM, tường lửa, mạng.
-3. Cloudflare: xóa 2 tunnel; Zero Trust → Access → Applications: xóa ba ứng dụng (`grafana`, `pay` đường dẫn `admin`, `platform`); R2: xóa bucket `cinema-pg-backup` nếu không giữ (gói miễn phí 10 GB).
+3. Cloudflare: xóa 2 tunnel `cinema-*` và ba bản ghi DNS của chúng (giữ `app`, `cdp`, `tracking`); R2: xóa bucket `cinema-pg-backup` nếu không giữ (gói miễn phí 10 GB).
 4. GitHub: gỡ runner `cinema-node-1` khỏi **cả hai** repo `cinema-be` và `cinema-fe`.
 5. Google Cloud → Billing: kiểm đã hết phát sinh phí.

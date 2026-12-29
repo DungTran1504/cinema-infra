@@ -1,4 +1,4 @@
-# VM4 (cinema-ops): nhận metric/log từ cụm qua mạng nội bộ, Grafana chỉ mở qua Cloudflare Tunnel + Access.
+# VM4 (cinema-ops): nhận metric/log từ cụm qua mạng nội bộ, Grafana chỉ mở qua Cloudflare Tunnel, có mật khẩu.
 # Biến lấy từ .env (install.sh sinh từ versions.env + secrets/gcp.env; không commit).
 services:
   prometheus:
