@@ -74,7 +74,8 @@ printf '%s\n' "$*" >> "$D/argv"
 case "$*" in
   *"service-accounts describe"*) [ -e "$D/co-sa" ] ;;
   *"buckets describe"*|*"instances describe"*) [ -e "$D/co-kho" ] ;;
-  *"storage rm"*|*"instances delete"*) [ ! -e "$D/loi-xoa" ] ;;
+  *"storage rm"*) [ ! -e "$D/loi-xoa-kho" ] ;;
+  *"instances delete"*) [ ! -e "$D/loi-xoa" ] ;;
   *add-iam-policy-binding*) n=$(cat "$D/loi" 2>/dev/null || echo 0); [ "$n" -gt 0 ] && { echo $((n - 1)) > "$D/loi"; echo "does not exist" >&2; exit 1; }; exit 0 ;;
 esac
 S
@@ -101,10 +102,8 @@ out=$(xoa 'cinema\nxoa\n'); rc=$?
 want "destroy.sh: gõ xoa thì xóa kho sao lưu và tài khoản dịch vụ" '[ $rc = 0 ] && grep -q "storage rm --recursive $KHO" "$T5/argv" && grep -q "service-accounts delete $SA" "$T5/argv"' "$out; $(cat "$T5/argv")"
 out=$(xoa 'cinema\n'); rc=$?
 want "destroy.sh: hết đầu vào ở câu hỏi kho ⇒ giữ kho, vẫn chạy xong" '[ $rc = 0 ] && ! grep -q "storage rm" "$T5/argv" && grep -q "giữ kho" <<< "$out"' "$out"
-touch "$T5/loi-xoa"
-for g in 'cinema\n\n' 'cinema\nxoa\n'; do out=$(xoa "$g"); rc=$?
-  want "destroy.sh ($g): lệnh xóa lỗi ⇒ thoát lỗi, không báo đã xóa, vẫn xóa nốt phần còn lại" '[ $rc != 0 ] && ! grep -q "^đã xóa$" <<< "$out" && grep -q "networks delete" "$T5/argv"' "$out"; done
-rm "$T5/loi-xoa"
+for l in loi-xoa loi-xoa-kho; do touch "$T5/$l"; out=$(xoa 'cinema\nxoa\n'); rc=$?; rm "$T5/$l"
+  want "destroy.sh ($l): lệnh xóa lỗi ⇒ thoát lỗi, không báo đã xóa, vẫn chạy nốt các lệnh xóa khác" '[ $rc != 0 ] && grep -q "lệnh xóa lỗi" <<< "$out" && ! grep -q "^đã xóa$" <<< "$out" && grep -q "networks delete" "$T5/argv" && grep -q "storage rm" "$T5/argv"' "$out"; done
 out=$(xoa 'khong\n'); rc=$?
 want "destroy.sh: không gõ cinema thì không xóa gì" '[ $rc != 0 ] && ! grep -q delete "$T5/argv" && ! grep -q "storage rm" "$T5/argv"' "$out"
 rm -rf "$T5"
