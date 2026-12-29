@@ -15,12 +15,16 @@ con=$(cat "$be"/*.yaml "$fe"/*.yaml 2>/dev/null | sed 's/#.*//' | grep -c DOMAIN
 mien_be=$(ten "$be/core-api.yaml"); mien_fe=$(ten "$fe/cinema-admin.yaml")
 [ "$con" = 0 ] && [ -n "$mien_be" ] && [ "$mien_be" = "$mien_fe" ] \
   || { echo "values GCP chưa đúng tên miền (cinema-be: '$mien_be', cinema-fe: '$mien_fe', còn $con dòng DOMAIN): chạy scripts/set-domain.sh <domain>"; exit 1; }
-[ -f "$ROOT/secrets/gcp-jwt/private.pem" ] || "$ROOT/scripts/gen-jwt.sh"
+[ -f "$ROOT/secrets/gcp-jwt/private.pem" ] || run "$ROOT/scripts/gen-jwt.sh"
 
 # Cụm mới không đẩy WAL vào thư mục còn WAL của cụm cũ (barman: "Expected empty archive") ⇒ dừng trước khi tạo máy.
 kho="gs://$BACKUP_BUCKET"
-if ! exists gcloud compute instances describe cinema-node-1 --zone "$(vm_field cinema-node-1 2)" \
-  && exists gcloud storage ls "$kho/cinema-pg/"; then
+con_nut() { # còn nút k3s nào thì là cụm đang sống, không phải cụm mới
+  local n; for n in cinema-node-1 cinema-node-2 cinema-node-3; do
+    if exists gcloud compute instances describe "$n" --zone "$(vm_field "$n" 2)"; then return 0; fi
+  done; return 1
+}
+if ! con_nut && exists gcloud storage ls "$kho/cinema-pg/"; then
   echo "kho còn bản sao lưu của cụm cũ, cụm mới sẽ không sao lưu được. Dời nó đi rồi chạy lại: gcloud storage mv $kho/cinema-pg $kho/cinema-pg-cu-$(date +%Y%m%d)"; exit 1
 fi
 

@@ -81,7 +81,7 @@ EOF
 
 - Khôi phục thử (nên làm một lần trước khi thí nghiệm E4): tạo Cluster mới `cinema-pg-restore` với `bootstrap.recovery.source` trỏ `externalClusters` dùng cùng `barmanObjectStore` (CNPG docs "Recovery from an object store"), so số đơn PAID với cụm đang chạy, rồi xóa Cluster thử.
 - Không có khóa nào phải giữ: ba nút k3s chạy bằng tài khoản dịch vụ `cinema-node`, chỉ có quyền trên kho này (`gcp/backup-bucket.sh`). Đổi lại, pod nào trong cụm cũng mượn được quyền đó, gồm đọc và xóa bản sao lưu.
-- Log có `Expected empty archive`: thư mục `cinema-pg` trong kho còn WAL của cụm cũ nên cụm mới không đẩy được, ổ 10 GB sẽ đầy dần. `up.sh` đã chặn từ đầu; vẫn gặp thì dời thư mục cũ (`gcloud storage mv gs://<kho>/cinema-pg gs://<kho>/cinema-pg-cu`), Postgres tự đẩy lại.
+- Log có `Expected empty archive`: thư mục `cinema-pg` trong kho còn WAL của cụm cũ nên cụm mới không đẩy được, ổ 10 GB sẽ đầy dần. `up.sh` đã chặn từ đầu; vẫn gặp thì dời thư mục cũ (`gcloud storage mv gs://<kho>/cinema-pg gs://<kho>/cinema-pg-cu`), Postgres tự đẩy lại WAL; rồi sao lưu tay một bản (lệnh trên), vì bản `immediate` có thể đã lỗi.
 - `ContinuousArchiving` ≠ True: xem log `barman-cloud` trong pod `cinema-pg-*`. Lỗi 403 thì chạy lại `gcp/backup-bucket.sh`; không lấy được quyền thì kiểm VM có đúng tài khoản dịch vụ: `gcloud compute instances describe cinema-node-1 --zone asia-southeast1-a --format='value(serviceAccounts)'`.
 - Khi nâng CNPG ≥ 1.32: chuyển `barmanObjectStore` sang plugin Barman Cloud (cần cert-manager).
 

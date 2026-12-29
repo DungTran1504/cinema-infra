@@ -44,7 +44,8 @@ cat > "$T2/bin/gcloud" <<'S'
 #!/usr/bin/env bash
 D=$(cd "$(dirname "$0")/.." && pwd)
 case "$*" in
-  "compute instances describe cinema-node-1 --zone asia-southeast1-a") [ -e "$D/co-nut" ] ;;
+  "compute instances describe cinema-node-1 --zone asia-southeast1-a") [ -e "$D/co-nut-1" ] ;;
+  "compute instances describe cinema-node-3 --zone asia-southeast1-c") [ -e "$D/co-nut-3" ] ;;
   "storage ls gs://demo-cinema-pg-backup/cinema-pg/") exit 0 ;;
   *) exit 1 ;;
 esac
@@ -52,15 +53,18 @@ S
 chmod +x "$T2/bin/gcloud"
 out=$(PATH="$T2/bin:$PATH" PROJECT=demo bash "$T2/gcp/up.sh" 2>&1); rc=$?
 want "up.sh: cụm mới mà kho còn bản sao lưu cũ ⇒ dừng, chỉ cách dời" '[ $rc != 0 ] && grep -q "gcloud storage mv gs://demo-cinema-pg-backup/cinema-pg gs://demo-cinema-pg-backup/cinema-pg-cu-" <<< "$out" && ! grep -q "ĐƯỢC GỌI" <<< "$out"' "$out"
-touch "$T2/co-nut"; out=$(PATH="$T2/bin:$PATH" PROJECT=demo bash "$T2/gcp/up.sh" 2>&1)
-want "up.sh: chạy lại trên cụm đang có thì không chặn vì kho có dữ liệu" 'grep -q "MẠNG ĐƯỢC GỌI" <<< "$out"' "$out"
+for n in 1 3; do
+  touch "$T2/co-nut-$n"; out=$(PATH="$T2/bin:$PATH" PROJECT=demo bash "$T2/gcp/up.sh" 2>&1); rm "$T2/co-nut-$n"
+  want "up.sh: còn nút $n (cụm đang sống) thì không bảo dời kho" 'grep -q "MẠNG ĐƯỢC GỌI" <<< "$out" && ! grep -q "storage mv" <<< "$out"' "$out"
+done
 # DRY_RUN chỉ in lệnh: không đụng ~/.kube/config, không gọi helm/kubectl, không in token.
 T2=$(cay); mkdir -p "$T2/bin" "$T2/nha/.kube"; cp "$SRC/gcp/network.sh" "$SRC/gcp/backup-bucket.sh" "$T2/gcp/"
 echo '_k3s.K3S_TOKEN=TOKEN-GIA-dry' > "$T2/secrets/gcp.env"
 for c in helm kubectl; do printf '#!/bin/sh\necho %s >> "%s/da-goi"\n' "$c" "$T2" > "$T2/bin/$c"; chmod +x "$T2/bin/$c"; done
 echo 'cu: 1' > "$T2/nha/.kube/config"
+rm "$T2/secrets/gcp-jwt/private.pem"; printf '#!/bin/sh\necho gen-jwt >> "%s/da-goi"\n' "$T2" > "$T2/scripts/gen-jwt.sh"; chmod +x "$T2/scripts/gen-jwt.sh"
 out=$(HOME="$T2/nha" PATH="$T2/bin:$PATH" DRY_RUN=1 PROJECT=demo bash "$T2/gcp/up.sh" 2>&1); rc=$?
-want "up.sh DRY_RUN=1: in lệnh tạo kho và máy, không đụng kubeconfig, helm, kubectl" '[ $rc = 0 ] && grep -q "buckets create" <<< "$out" && grep -q "instances create cinema-ops" <<< "$out" && [ ! -e "$T2/da-goi" ] && [ "$(cat "$T2/nha/.kube/config")" = "cu: 1" ] && ! grep -q "TOKEN-GIA" <<< "$out"' "$out"
+want "up.sh DRY_RUN=1: in lệnh tạo kho và máy, không đụng kubeconfig, helm, kubectl, không sinh khóa JWT" '[ $rc = 0 ] && grep -q "buckets create" <<< "$out" && grep -q "instances create cinema-ops" <<< "$out" && [ ! -e "$T2/da-goi" ] && [ "$(cat "$T2/nha/.kube/config")" = "cu: 1" ] && ! grep -q "TOKEN-GIA" <<< "$out"' "$out"
 out=$(HOME="$T2/nha" PATH="$T2/bin:$PATH" DRY_RUN=1 PROJECT=demo bash "$T2/gcp/kubeconfig.sh" 2>&1); rc=$?
 want "kubeconfig.sh DRY_RUN=1: không đụng ~/.kube/config" '[ $rc = 0 ] && [ ! -e "$T2/da-goi" ] && [ "$(cat "$T2/nha/.kube/config")" = "cu: 1" ]' "$out"
 
