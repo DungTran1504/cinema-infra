@@ -9,7 +9,7 @@ Kiểm cụm sau khi dựng (gồm đồng hồ ba nút): `../scripts/verify-gcp
 |---|---|
 | `network.sh` | VPC `cinema-vpc`, subnet `10.10.0.0/24`, tường lửa (trong subnet + SSH từ IAP) |
 | `backup-bucket.sh` | kho sao lưu Postgres trên Google Cloud Storage + tài khoản dịch vụ của ba nút |
-| `vms.sh` | 3 nút e2-standard-2 (3 zone) + `cinema-ops` e2-medium |
+| `vms.sh` | 3 nút e2-standard-2 (khu b, b, c) + `cinema-ops` e2-medium |
 | `k3s-install.sh` | k3s HA 3 server (etcd nhúng) |
 | `kubeconfig.sh`, `tunnel.sh` | context `cinema-gcp` qua đường hầm IAP `localhost:16443` |
 | `harden-system.sh` | Traefik 3 bản NodePort 30080, CoreDNS 3 bản |

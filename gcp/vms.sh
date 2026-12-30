@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tạo 3 nút k3s (3 zone) + VM4 giám sát; bỏ qua VM đã có.
+# Tạo 3 nút k3s + VM4 giám sát; bỏ qua VM đã có.
 set -euo pipefail
 source "$(dirname "$0")/config.sh"
 confirm "Tạo ${#VMS[@]} VM ở $REGION (tính tiền theo giờ chạy)"
