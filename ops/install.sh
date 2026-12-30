@@ -7,6 +7,8 @@ ENV="$ROOT/secrets/gcp.env"
 kv() { grep "^$1=" "$ENV" | cut -d= -f2-; }
 domain=$(grep -ho 'admin\.[a-z0-9.-]*' "$ROOT"/../cinema-be/deploy/values/gcp/core-api.yaml | head -1 | sed 's/^admin\.//')
 [ -n "$domain" ] && [ "$domain" != DOMAIN ] || { echo "chưa chạy scripts/set-domain.sh"; exit 1; }
+mk=$(kv _grafana.ADMIN_PASSWORD) && [ -n "$mk" ] && tk=$(kv _grafana.TUNNEL_TOKEN) && [ -n "$tk" ] \
+  || { echo "secrets/gcp.env thiếu _grafana.ADMIN_PASSWORD hoặc _grafana.TUNNEL_TOKEN (mật khẩu rỗng thì Grafana nhận admin/admin)"; exit 1; }
 umask 077
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 cp -R "$ROOT/ops" "$TMP/ops"
@@ -18,8 +20,8 @@ LOKI_IMAGE=$LOKI_IMAGE
 GRAFANA_IMAGE=$GRAFANA_IMAGE
 CLOUDFLARED_IMAGE=$CLOUDFLARED_IMAGE
 DOMAIN=$domain
-GRAFANA_ADMIN_PASSWORD=$(kv _grafana.ADMIN_PASSWORD)
-GRAFANA_TUNNEL_TOKEN=$(kv _grafana.TUNNEL_TOKEN)
+GRAFANA_ADMIN_PASSWORD=$mk
+GRAFANA_TUNNEL_TOKEN=$tk
 ENVEOF
 chmod 600 "$TMP/ops/.env"
 COPYFILE_DISABLE=1 tar -C "$TMP" -czf "$TMP/ops.tgz" ops

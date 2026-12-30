@@ -278,16 +278,22 @@ cat > "$W/gcp/ssh.sh" <<S
 #!/usr/bin/env bash
 cat > "$OPS/ops.tgz"; umask 022; HOME="$OPS/home" PATH="$OPS/bin:\$PATH" bash -c "\$2" < "$OPS/ops.tgz"
 S
-printf '#!/bin/sh\nexec "$@"\n' > "$OPS/bin/sudo"; printf '#!/bin/sh\nexit 0\n' | tee "$OPS/bin/docker" "$OPS/bin/k6" > "$OPS/bin/sleep"
-printf '#!/bin/sh\n[ ! -e "%s/hong" ]\n' "$OPS" > "$OPS/bin/curl"; chmod +x "$W/gcp/ssh.sh" "$OPS"/bin/*
+printf '#!/bin/sh\nexec "$@"\n' > "$OPS/bin/sudo"; printf '#!/bin/sh\nexit 0\n' | tee "$OPS/bin/k6" > "$OPS/bin/sleep"
+printf '#!/bin/sh\n[ "$1" != inspect ] || echo 172.18.0.9\n' > "$OPS/bin/docker"
+printf '#!/bin/sh\ncase "$*" in *"$(cat "%s/hong" 2>/dev/null || echo khong-hong)"*) exit 7 ;; esac\n' "$OPS" > "$OPS/bin/curl"; chmod +x "$W/gcp/ssh.sh" "$OPS"/bin/*
 out=$(bash "$W/ops/install.sh" 2>&1); rc=$?
 kin=$(find "$OPS/home/ops" ! -name .env ! -perm -004; find "$OPS/home/ops" -type d ! -perm -005)
 want "ops/install: container khác tài khoản đọc được mọi file cấu hình" '[ $rc = 0 ] && [ -f "$OPS/home/ops/prometheus.yml" ] && [ -z "$kin" ]' "$out $kin"
 want "ops/install: .env có mật khẩu thì chỉ chủ đọc được" '[ -n "$(find "$OPS/home/ops/.env" -perm 600)" ] && grep -q MK-GIA "$OPS/home/ops/.env"' "$out"
 rac=$(python3 -c 'import sys,tarfile; print(*[n for n in tarfile.open(sys.argv[1]).getnames() if "/._" in n])' "$OPS/ops.tgz")
 want "ops/install: không gửi kèm file ._ của macOS" '[ -z "$rac" ]' "$rac"
-touch "$OPS/hong"; out=$(bash "$W/ops/install.sh" 2>&1); rc=$?
-want "ops/install: Prometheus, Loki, Grafana không lên ⇒ dừng, nói rõ" '[ $rc != 0 ] && grep -q "chưa sẵn sàng" <<< "$out"' "$out"
+for u in 10.10.0.20:9090 10.10.0.20:3100 172.18.0.9:3000; do
+  echo "$u" > "$OPS/hong"; out=$(bash "$W/ops/install.sh" 2>&1); rc=$?
+  want "ops/install: riêng $u không lên ⇒ dừng, nói rõ" '[ $rc != 0 ] && grep -q "chưa sẵn sàng" <<< "$out"' "$out"
+done
+rm "$OPS/hong" "$OPS/ops.tgz"; printf '_grafana.TUNNEL_TOKEN=TK-GIA\n' > "$W/secrets/gcp.env"
+out=$(bash "$W/ops/install.sh" 2>&1); rc=$?
+want "ops/install: thiếu mật khẩu Grafana ⇒ dừng trước khi gửi (rỗng thì Grafana nhận admin/admin)" '[ $rc != 0 ] && [ ! -e "$OPS/ops.tgz" ] && grep -q "_grafana.ADMIN_PASSWORD" <<< "$out"' "$out"
 rm -rf "$(dirname "$W")"
 
 # up.sh chạy hết (mọi bước giả): câu cuối nhắc cả hai repo, backend trước.
