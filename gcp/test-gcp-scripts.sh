@@ -270,6 +270,26 @@ for r in cinema-be chu/ /cinema-be a/b/c "chu/x;id" 'chu/$(id)' "chu/a b" "chu/.
 done
 rm -rf "$T"
 
+# VM4: Prometheus (nobody), Loki (10001), Grafana (472) phải đọc được cấu hình; chỉ .env kín. Script chờ cả ba sẵn sàng.
+W=$(cay); OPS=$(dirname "$W")/may-ops; mkdir -p "$OPS/bin" "$OPS/home"; cp -R "$SRC/ops" "$W/"
+xattr -w user.thu 1 "$W/ops/prometheus.yml" 2>/dev/null || true
+printf '_grafana.ADMIN_PASSWORD=MK-GIA\n_grafana.TUNNEL_TOKEN=TK-GIA\n' > "$W/secrets/gcp.env"
+cat > "$W/gcp/ssh.sh" <<S
+#!/usr/bin/env bash
+cat > "$OPS/ops.tgz"; umask 022; HOME="$OPS/home" PATH="$OPS/bin:\$PATH" bash -c "\$2" < "$OPS/ops.tgz"
+S
+printf '#!/bin/sh\nexec "$@"\n' > "$OPS/bin/sudo"; printf '#!/bin/sh\nexit 0\n' | tee "$OPS/bin/docker" "$OPS/bin/k6" > "$OPS/bin/sleep"
+printf '#!/bin/sh\n[ ! -e "%s/hong" ]\n' "$OPS" > "$OPS/bin/curl"; chmod +x "$W/gcp/ssh.sh" "$OPS"/bin/*
+out=$(bash "$W/ops/install.sh" 2>&1); rc=$?
+kin=$(find "$OPS/home/ops" ! -name .env ! -perm -004; find "$OPS/home/ops" -type d ! -perm -005)
+want "ops/install: container khác tài khoản đọc được mọi file cấu hình" '[ $rc = 0 ] && [ -f "$OPS/home/ops/prometheus.yml" ] && [ -z "$kin" ]' "$out $kin"
+want "ops/install: .env có mật khẩu thì chỉ chủ đọc được" '[ -n "$(find "$OPS/home/ops/.env" -perm 600)" ] && grep -q MK-GIA "$OPS/home/ops/.env"' "$out"
+rac=$(python3 -c 'import sys,tarfile; print(*[n for n in tarfile.open(sys.argv[1]).getnames() if "/._" in n])' "$OPS/ops.tgz")
+want "ops/install: không gửi kèm file ._ của macOS" '[ -z "$rac" ]' "$rac"
+touch "$OPS/hong"; out=$(bash "$W/ops/install.sh" 2>&1); rc=$?
+want "ops/install: Prometheus, Loki, Grafana không lên ⇒ dừng, nói rõ" '[ $rc != 0 ] && grep -q "chưa sẵn sàng" <<< "$out"' "$out"
+rm -rf "$(dirname "$W")"
+
 # up.sh chạy hết (mọi bước giả): câu cuối nhắc cả hai repo, backend trước.
 T=$(cay); mkdir -p "$T/bin" "$T/monitoring" "$T/ops"
 for f in gcp/backup-bucket gcp/network gcp/vms gcp/k3s-install gcp/kubeconfig gcp/tunnel gcp/harden-system monitoring/install ops/install \
