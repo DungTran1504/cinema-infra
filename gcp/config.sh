@@ -14,12 +14,12 @@ BACKUP_BUCKET=${BACKUP_BUCKET:-$PROJECT-cinema-pg-backup}
 NODE_SA=cinema-node@$PROJECT.iam.gserviceaccount.com
 IMAGE_PROJECT=ubuntu-os-cloud
 IMAGE_FAMILY=ubuntu-2404-lts-amd64
-# tên|zone|ip|loại máy|đĩa GB|tag
+# tên|zone|ip|loại máy|đĩa GB|tag. Khu a hết đĩa SSD (30/12) nên node-1 ở chung khu b với node-2: mất khu b là mất cụm.
 VMS=(
-  "cinema-node-1|asia-southeast1-a|10.10.0.11|e2-standard-2|50|cinema-node"
+  "cinema-node-1|asia-southeast1-b|10.10.0.11|e2-standard-2|50|cinema-node"
   "cinema-node-2|asia-southeast1-b|10.10.0.12|e2-standard-2|50|cinema-node"
   "cinema-node-3|asia-southeast1-c|10.10.0.13|e2-standard-2|50|cinema-node"
-  "cinema-ops|asia-southeast1-a|10.10.0.20|e2-medium|30|cinema-ops"
+  "cinema-ops|asia-southeast1-c|10.10.0.20|e2-medium|30|cinema-ops"
 )
 K3S_VERSION=$(printf '%s' "${K3S_IMAGE#rancher/k3s:}" | sed 's/-k3s/+k3s/')
 export KUBE_CONTEXT=${KUBE_CONTEXT:-cinema-gcp}

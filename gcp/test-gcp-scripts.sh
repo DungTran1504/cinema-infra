@@ -44,7 +44,7 @@ cat > "$T2/bin/gcloud" <<'S'
 #!/usr/bin/env bash
 D=$(cd "$(dirname "$0")/.." && pwd)
 case "$*" in
-  "compute instances describe cinema-node-1 --zone asia-southeast1-a") [ -e "$D/co-nut-1" ] ;;
+  "compute instances describe cinema-node-1 --zone asia-southeast1-b") [ -e "$D/co-nut-1" ] ;;
   "compute instances describe cinema-node-3 --zone asia-southeast1-c") [ -e "$D/co-nut-3" ] ;;
   "storage ls gs://demo-cinema-pg-backup/cinema-pg/") exit 0 ;;
   *) exit 1 ;;
