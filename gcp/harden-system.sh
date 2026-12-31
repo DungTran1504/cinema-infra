@@ -14,7 +14,7 @@ kc -n kube-system rollout status deploy/coredns --timeout=180s
 # Lúc thay bản, bộ xếp lịch đếm cả pod cũ nên có thể dồn hai bản vào một nút; xóa bản thừa thì bản thay thế phải sang nút trống.
 thua() {
   kubectl --context "$KUBE_CONTEXT" -n kube-system get pods -l k8s-app=kube-dns -o json \
-    | jq -r '[.items[] | select(.metadata.deletionTimestamp | not)] | group_by(.spec.nodeName)[][1:][].metadata.name'
+    | jq -r '[.items[] | select(.status.phase == "Running" and (.metadata.deletionTimestamp | not))] | group_by(.spec.nodeName)[][1:][].metadata.name'
 }
 if [ "${DRY_RUN:-}" != 1 ]; then
   t=$(thua)
