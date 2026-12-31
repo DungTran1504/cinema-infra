@@ -296,6 +296,32 @@ out=$(bash "$W/ops/install.sh" 2>&1); rc=$?
 want "ops/install: thiếu mật khẩu Grafana ⇒ dừng trước khi gửi (rỗng thì Grafana nhận admin/admin)" '[ $rc != 0 ] && [ ! -e "$OPS/ops.tgz" ] && grep -q "_grafana.ADMIN_PASSWORD" <<< "$out"' "$out"
 rm -rf "$(dirname "$W")"
 
+# harden-system: CoreDNS mỗi nút một bản, bật tắt máy vẫn vậy. kubectl giả đọc danh sách pod từ file, "delete" đổi sang danh sách sau.
+H=$(cay); mkdir -p "$H/bin" "$H/gcp/manifests"; cp "$SRC/gcp/manifests/traefik-config.yaml" "$H/gcp/manifests/"
+printf '#!/bin/sh\ncat >/dev/null\n' > "$H/gcp/ssh.sh"
+cat > "$H/bin/kubectl" <<'S'
+#!/usr/bin/env bash
+D=$(cd "$(dirname "$0")/.." && pwd); printf '%s\n' "$*" >> "$D/argv"
+case "$*" in
+  *"get pods"*) cat "$D/pod" ;;
+  *"delete pod"*) cp "$D/pod-sau" "$D/pod" ;;
+  *"patch deployment coredns"*) while [ $# -gt 1 ]; do [ "$1" = -p ] && printf '%s' "$2" > "$D/va.json"; shift; done ;;
+esac
+S
+chmod +x "$H/bin/kubectl" "$H/gcp/ssh.sh"
+pods() { printf '%s\n' "$@" | jq -Rn '{items: [inputs | split("=") | {metadata: ({name: .[1]} + if .[2] then {deletionTimestamp: .[2]} else {} end), spec: {nodeName: .[0]}}]}'; }
+hard() { : > "$H/argv"; PATH="$H/bin:$PATH" PROJECT=demo bash "$H/gcp/harden-system.sh" 2>&1; }
+pods n3=a n2=b n1=c n1=cu=2026 > "$H/pod"; out=$(hard); rc=$?
+want "harden-system: chỉ vá mục k3s không tự đặt lại, nếu không thì mỗi lần bật máy CoreDNS lại bị thay bản" \
+  '[ $rc = 0 ] && jq -e ".spec.replicas == 3 and (.spec.template.spec | keys) == [\"affinity\"]" "$H/va.json" >/dev/null' "$out $(cat "$H/va.json")"
+want "harden-system: đã mỗi nút một bản (không tính bản đang tắt) ⇒ không xóa bản nào" '! grep -q "delete pod" "$H/argv"' "$(cat "$H/argv")"
+pods n3=a n2=b n2=c > "$H/pod"; pods n3=a n2=b n1=d > "$H/pod-sau"; out=$(hard); rc=$?
+want "harden-system: hai bản dồn một nút ⇒ xóa đúng một bản thừa rồi chờ bản thay thế" \
+  '[ $rc = 0 ] && [ "$(grep -c "delete pod" "$H/argv")" = 1 ] && grep -qE "delete pod [bc]$" "$H/argv" && sed -n "/delete pod/,\$p" "$H/argv" | grep -q "rollout status"' "$out $(cat "$H/argv")"
+pods n3=a n2=b n2=c > "$H/pod"; cp "$H/pod" "$H/pod-sau"; out=$(hard); rc=$?
+want "harden-system: xóa rồi vẫn dồn ⇒ thoát lỗi, nói rõ" '[ $rc != 0 ] && grep -q "dồn hai bản vào một nút" <<< "$out"' "$out"
+rm -rf "$(dirname "$H")"
+
 # up.sh chạy hết (mọi bước giả): câu cuối nhắc cả hai repo, backend trước.
 T=$(cay); mkdir -p "$T/bin" "$T/monitoring" "$T/ops"
 for f in gcp/backup-bucket gcp/network gcp/vms gcp/k3s-install gcp/kubeconfig gcp/tunnel gcp/harden-system monitoring/install ops/install \

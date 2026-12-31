@@ -50,7 +50,7 @@ Sao lưu đầu tiên: ScheduledBackup có `immediate: true` nên CNPG chụp ba
 ## 2. Hằng ngày
 
 - Mở đường hầm API: `gcp/tunnel.sh start` (context `cinema-gcp`); tắt: `gcp/tunnel.sh stop`.
-- Tiết kiệm: `gcp/power.sh stop ops` khi không thí nghiệm; `gcp/power.sh stop all` ban đêm; bật lại `gcp/power.sh start all` (k3s tự lên, chờ ~2 phút; mở lại đường hầm).
+- Tiết kiệm: `gcp/power.sh stop ops` khi không thí nghiệm; `gcp/power.sh stop all` ban đêm; bật lại `gcp/power.sh start all` (k3s tự lên, chờ ~2 phút; mở lại đường hầm rồi chạy `scripts/verify-gcp-cluster.sh`).
 - Grafana: `https://grafana.<domain>` (mật khẩu `_grafana.ADMIN_PASSWORD`).
 - Nút vặn sự cố: `https://pay.<domain>/admin/chaos` (mật khẩu `paymock-admin`).
 - Trang quản trị nền tảng: `https://platform.<domain>`.
@@ -93,7 +93,7 @@ EOF
 | Job deploy CI chờ mãi | runner offline: `gcp/ssh.sh cinema-node-1 'cd ~/actions-runner && sudo ./svc.sh status'` (repo `cinema-fe`: `~/actions-runner-cinema-fe`); node-1 chết thì tạm không deploy được, ứng dụng vẫn chạy |
 | Pod `ImagePullBackOff` | secret `ghcr-pull` thiếu/hết hạn: `KUBE_CONTEXT=cinema-gcp GHCR_USER=… GHCR_TOKEN=… scripts/ghcr-secret.sh` |
 | Grafana không có số liệu | VM4 tắt hoặc Alloy không tới `10.10.0.20`: `gcp/power.sh start ops`, `kubectl -n monitoring logs ds/alloy` |
-| Sau khi k3s khởi động lại CoreDNS về 1 bản | chạy lại `gcp/harden-system.sh` (nếu lặp lại: chuyển sang `--disable coredns` + tự cài) |
+| `verify-gcp-cluster.sh` báo CoreDNS không trải đủ 3 nút | chạy lại `gcp/harden-system.sh`: script xóa bản thừa để bản thay thế sang nút trống |
 | Tạo hoặc khóa rạp báo lỗi, log có `Bỏ lời gọi nội bộ gửi từ` | đồng hồ các nút lệch (lời gọi nội bộ cũ hơn 4 giây bị từ chối): `scripts/verify-gcp-cluster.sh` báo nút nào; chữa: `gcp/ssh.sh <nút> 'sudo systemctl restart chrony'`, chờ một phút rồi chạy lại script. Không có dịch vụ tên `chrony` thì tìm tên: `gcp/ssh.sh <nút> 'systemctl list-units --type=service' \| grep -Ei 'chrony\|timesync\|ntp'` |
 | Rạp mới tạo không mở được, các tên khác vẫn chạy | tunnel không nhận `*` (`CLOUDFLARE.md` mục 2): mỗi rạp mới thêm tay một Published application `<rạp>` |
 
